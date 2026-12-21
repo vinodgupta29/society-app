@@ -2,6 +2,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const express = require('express');
 const helmet = require('helmet');
+const multer = require('multer');
 const { getConfig } = require('./config');
 const { initDatabase } = require('./db');
 const {
@@ -41,19 +42,19 @@ const { buildQuery, paginationItems } = helpers;
 
 const FORM_COPY = {
   create: {
-    title: 'Add a household',
+    title: 'Add a Flat',
     kicker: 'Membership form',
-    lead: 'A few details about your household helps the society keep its records accurate and its neighbours connected.',
+    lead: 'A few details about your flat helps the society keep its records accurate and its neighbours connected.',
     submitLabel: 'Save membership details',
   },
   edit: {
     title: 'Edit membership details',
     kicker: 'Membership form',
-    lead: 'Update the household record. Changes appear in the member directory as soon as you save.',
+    lead: 'Update the flat record. Changes appear in the member directory as soon as you save.',
     submitLabel: 'Save changes',
   },
   update: {
-    title: 'Update your household details',
+    title: 'Update your Flat details',
     kicker: 'Self-service update',
     lead: 'Keep your contact, family and vehicle details current. Everything you change here is saved to the society register.',
     submitLabel: 'Save my details',
@@ -408,6 +409,177 @@ function createApp(overrides = {}) {
 
   app.get('/documents/:id/download', requireAuth, (req, res, next) => {
     serveDocument(req, res, next, 'attachment');
+  });
+
+  // ---------------------------------------------------------------------------
+  // Admin: Settings -> Config (Document categories & uploads)
+  // ---------------------------------------------------------------------------
+  const parseDocUpload = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: 25 * 1024 * 1024, files: 1 },
+  }).single('documentFile');
+
+  function renderConfigPage(res, { notice = null, errorMessage = null, status = 200 } = {}) {
+    return res.status(status).render('admin/config', {
+      pageTitle: 'Settings · Config',
+      metaDescription: `Manage document categories and uploads for ${config.society.name}.`,
+      activeNav: 'config',
+      bodyClass: 'page-documents',
+      categories: documents.listCategories(),
+      documents: documents.listAll(),
+      notice,
+      errorMessage,
+    });
+  }
+
+  app.get('/admin/settings/config', requireAdmin, (req, res) => {
+    renderConfigPage(res, {
+      notice: req.query.notice ? oneLine(req.query.notice).slice(0, 140) : null,
+      errorMessage: req.query.error ? oneLine(req.query.error).slice(0, 180) : null,
+    });
+  });
+
+  app.post('/admin/settings/config/categories', requireAdmin, (req, res) => {
+    try {
+      const name = documents.addCategory(req.body?.name);
+      activity.log({
+        user: req.user,
+        action: 'DOCUMENT_CATEGORY_ADD',
+        targetType: 'document_category',
+        targetLabel: name,
+        details: 'Added document category',
+      });
+      return res.redirect(303, `/admin/settings/config?notice=${encodeURIComponent(`Category "${name}" added.`)}`);
+    } catch (error) {
+      return renderConfigPage(res, { errorMessage: error.message, status: 422 });
+    }
+  });
+
+  app.post('/admin/settings/config/documents', requireAdmin, (req, res) => {
+    parseDocUpload(req, res, (uploadErr) => {
+      if (uploadErr) {
+        return renderConfigPage(res, { errorMessage: uploadErr.message || 'Could not upload file.', status: 422 });
+      }
+      if (!req.file || !req.file.buffer) {
+        return renderConfigPage(res, { errorMessage: 'Please select a file to upload.', status: 422 });
+      }
+      try {
+        const doc = documents.publishDocument({
+          title: req.body?.title,
+          category: req.body?.category,
+          description: req.body?.description,
+          buffer: req.file.buffer,
+          originalName: req.file.originalname,
+        });
+        activity.log({
+          user: req.user,
+          action: 'DOCUMENT_UPLOAD',
+          targetType: 'document',
+          targetLabel: doc.title,
+          details: `Category: ${doc.category}`,
+        });
+        return res.redirect(303, `/admin/settings/config?notice=${encodeURIComponent(`Document "${doc.title}" uploaded and published.`)}`);
+      } catch (error) {
+        return renderConfigPage(res, { errorMessage: error.message, status: 422 });
+      }
+    });
+  });
+
+  app.post('/admin/settings/config/documents/:id/delete', requireAdmin, (req, res) => {
+    const removed = documents.removeDocument(req.params.id);
+    if (removed) {
+      activity.log({
+        user: req.user,
+        action: 'DOCUMENT_DELETE',
+        targetType: 'document',
+        targetLabel: `#${req.params.id}`,
+        details: 'Deleted document from Config',
+      });
+      return res.redirect(303, '/admin/settings/config?notice=Document%20deleted.');
+    }
+    return res.redirect(303, '/admin/settings/config?error=Document%20not%20found.');
+  });
+
+  // ---------------------------------------------------------------------------
+  // Resident: Raise a Complaint / Suggestion
+  // ---------------------------------------------------------------------------
+  function defaultComplaintForm(user) {
+    const own = user?.memberId ? service.getMember(user.memberId) : null;
+    return {
+      type: 'Complaint',
+      category: 'Maintenance',
+      flatNo: own ? own.flat_no : (user?.flatNo || ''),
+      name: own ? own.name : (user?.displayName || ''),
+      mobile: own?.mobile || '',
+      email: own?.email || '',
+      subject: '',
+      details: '',
+    };
+  }
+
+  app.get('/complaints', requireAuth, (req, res) => {
+    res.render('complaints', {
+      pageTitle: 'Complaints & Suggestions',
+      metaDescription: `Raise a complaint or suggestion for ${config.society.name}.`,
+      activeNav: 'complaints',
+      bodyClass: 'page-update',
+      form: defaultComplaintForm(req.user),
+      submitted: null,
+      errorMessage: null,
+    });
+  });
+
+  app.post('/complaints', requireAuth, (req, res) => {
+    const type = req.body?.type === 'Suggestion' ? 'Suggestion' : 'Complaint';
+    const category = oneLine(req.body?.category || 'Other').slice(0, 60) || 'Other';
+    const flatNo = oneLine(req.body?.flatNo || '').slice(0, 20) || null;
+    const name = oneLine(req.body?.name || '').slice(0, 100);
+    const mobile = oneLine(req.body?.mobile || '').slice(0, 18) || null;
+    const email = oneLine(req.body?.email || '').slice(0, 254) || null;
+    const subject = oneLine(req.body?.subject || '').slice(0, 160);
+    const details = String(req.body?.details || '').trim().slice(0, 2000);
+
+    const form = { type, category, flatNo: flatNo || '', name, mobile: mobile || '', email: email || '', subject, details };
+    if (!name || !subject || !details) {
+      return res.status(422).render('complaints', {
+        pageTitle: 'Complaints & Suggestions',
+        metaDescription: `Raise a complaint or suggestion for ${config.society.name}.`,
+        activeNav: 'complaints',
+        bodyClass: 'page-update',
+        form,
+        submitted: null,
+        errorMessage: 'Please fill in your name, subject, and details.',
+      });
+    }
+
+    const now = new Date().toISOString();
+    const result = db
+      .prepare(
+        `INSERT INTO complaints (user_id, flat_no, name, email, mobile, type, category, subject, details, status, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Submitted', ?)`,
+      )
+      .run(req.user.id, flatNo, name, email, mobile, type, category, subject, details, now);
+
+    const id = Number(result.lastInsertRowid);
+    activity.log({
+      user: req.user,
+      action: 'COMPLAINT_SUBMIT',
+      flatNo,
+      targetType: 'complaint',
+      targetLabel: `#${id} · ${type}`,
+      details: `To: ${config.society.email} | ${subject}`,
+    });
+    console.info(`[EMAIL TRIGGER] To: ${config.society.email} | [${type} #${id}] ${subject} (Flat: ${flatNo || 'N/A'}, From: ${name})`);
+
+    return res.render('complaints', {
+      pageTitle: 'Complaints & Suggestions',
+      metaDescription: `Raise a complaint or suggestion for ${config.society.name}.`,
+      activeNav: 'complaints',
+      bodyClass: 'page-update',
+      form: defaultComplaintForm(req.user),
+      submitted: { id, type },
+      errorMessage: null,
+    });
   });
 
   // ---------------------------------------------------------------------------
@@ -1096,18 +1268,7 @@ function createApp(overrides = {}) {
         return res.redirect(303, `/update/${ownMember.update_token}`);
       }
     }
-    if (req.user.role === 'admin') {
-      return res.redirect(303, '/members');
-    }
-    res.render('update-lookup', {
-      pageTitle: 'Update your details',
-      metaDescription:
-        'Find your household with your flat and mobile number to update your society membership details.',
-      activeNav: 'update',
-      bodyClass: 'page-update',
-      lookup: { flatNo: '', mobile: '' },
-      lookupError: null,
-    });
+    return res.redirect(303, '/members');
   });
 
   app.post('/update/lookup', requireAuth, (req, res) => {

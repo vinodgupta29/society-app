@@ -156,6 +156,37 @@ class DocumentService {
       .map((row) => this._mapRow(row));
   }
 
+  listAll() {
+    return this.db
+      .prepare(
+        `SELECT * FROM documents
+         ORDER BY category ASC, sort_order ASC, id DESC`,
+      )
+      .all()
+      .map((row) => this._mapRow(row));
+  }
+
+  listCategories() {
+    const custom = this.db
+      .prepare('SELECT name FROM document_categories ORDER BY name COLLATE NOCASE ASC')
+      .all()
+      .map((r) => r.name);
+    const inUse = this.db
+      .prepare('SELECT DISTINCT category FROM documents WHERE category IS NOT NULL AND category <> \'\' ORDER BY category COLLATE NOCASE ASC')
+      .all()
+      .map((r) => r.category);
+    return [...new Set([DEFAULT_CATEGORY, ...custom, ...inUse])];
+  }
+
+  addCategory(name) {
+    const clean = oneLine(name).slice(0, 80);
+    if (!clean) throw new DocumentError('Category name is required.');
+    this.db
+      .prepare('INSERT OR IGNORE INTO document_categories (name, created_at) VALUES (?, ?)')
+      .run(clean, new Date().toISOString());
+    return clean;
+  }
+
   countPublished() {
     const row = this.db
       .prepare('SELECT COUNT(*) AS count FROM documents WHERE is_published = 1')

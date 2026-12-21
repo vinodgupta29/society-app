@@ -420,6 +420,35 @@
   });
 
   // -------------------------------------------------------------------------
+  // Wing + Flat number live sync (User ID: A202, Display: A-202)
+  // -------------------------------------------------------------------------
+  const wingSelect = form.querySelector('[data-flat-wing]');
+  const flatNumberInput = form.querySelector('[data-flat-number]');
+  const flatCombinedInput = form.querySelector('[data-flat-combined]');
+  const flatUserIdPreview = form.querySelector('[data-flat-userid]');
+  const flatDisplayPreview = form.querySelector('[data-flat-display]');
+
+  function syncFlatFields() {
+    if (!wingSelect || !flatNumberInput) return;
+    const wing = wingSelect.value.trim().toUpperCase();
+    const num = flatNumberInput.value.trim().toUpperCase();
+    const compactNum = num.replace(/[^A-Z0-9]/g, '');
+    if (flatCombinedInput) {
+      flatCombinedInput.value = wing && num ? `${wing}-${num}` : num;
+    }
+    if (flatUserIdPreview) {
+      flatUserIdPreview.textContent = wing && compactNum ? `${wing}${compactNum}` : 'A202';
+    }
+    if (flatDisplayPreview) {
+      flatDisplayPreview.textContent = wing && num ? `${wing}-${num}` : 'A-202';
+    }
+  }
+
+  if (wingSelect) wingSelect.addEventListener('change', syncFlatFields);
+  if (flatNumberInput) flatNumberInput.addEventListener('input', syncFlatFields);
+  syncFlatFields();
+
+  // -------------------------------------------------------------------------
   // Initial sync
   // -------------------------------------------------------------------------
   form.querySelectorAll('[data-photo-uploader]').forEach(initUploader);

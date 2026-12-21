@@ -1,0 +1,118 @@
+<%- include('partials/head') %>
+<%- include('partials/header', { activeNav: 'complaints' }) %>
+
+<main id="main">
+  <section class="page-hero page-hero--update">
+    <span class="page-hero-glow" aria-hidden="true"></span>
+    <svg class="page-hero-watermark" aria-hidden="true"><use href="/icons.svg#i-mail"></use></svg>
+    <div class="container">
+      <nav class="breadcrumbs breadcrumbs--light" aria-label="Breadcrumb">
+        <ol>
+          <li><a href="/">Home</a></li>
+          <li aria-current="page">Complaints &amp; Suggestions</li>
+        </ol>
+      </nav>
+      <div class="page-hero-copy page-hero-copy--narrow">
+        <p class="eyebrow eyebrow--light">Resident feedback</p>
+        <h1>Raise a Complaint or Suggestion</h1>
+        <p>Share maintenance issues, parking concerns, or suggestions for improving <%= society.name %>. Submissions are sent directly to the society email (<strong><%= society.email %></strong>).</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="lookup-body">
+    <div class="container">
+      <% if (submitted) { %>
+      <div class="alert alert--success" role="status">
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-check-circle"></use></svg>
+        <div>
+          <strong>Submitted and forwarded to <%= society.email %>.</strong>
+          <p>Thank you for reaching out. The society committee has received your <%= submitted.type.toLowerCase() %> (Ref #<%= submitted.id %>).</p>
+        </div>
+      </div>
+      <% } %>
+      <% if (errorMessage) { %>
+      <div class="alert alert--error" role="alert">
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-alert-circle"></use></svg>
+        <div><strong><%= errorMessage %></strong></div>
+      </div>
+      <% } %>
+
+      <section class="panel" style="max-width: 760px; margin: 0 auto;">
+        <header class="panel-head">
+          <div>
+            <p class="panel-kicker">Details</p>
+            <h2>Submit to society office</h2>
+          </div>
+        </header>
+
+        <form method="post" action="/complaints" style="display: grid; gap: 16px;">
+          <div class="field-grid">
+            <div class="field">
+              <label class="field-label" for="complaint-type">Type <span class="req" aria-hidden="true">*</span></label>
+              <span class="select-wrap">
+                <select id="complaint-type" name="type" required>
+                  <option value="Complaint"<%= form.type === 'Complaint' ? ' selected' : '' %>>Complaint</option>
+                  <option value="Suggestion"<%= form.type === 'Suggestion' ? ' selected' : '' %>>Suggestion</option>
+                </select>
+                <svg class="icon icon--sm select-chevron" aria-hidden="true"><use href="/icons.svg#i-chevron-down"></use></svg>
+              </span>
+            </div>
+
+            <div class="field">
+              <label class="field-label" for="complaint-category">Category <span class="req" aria-hidden="true">*</span></label>
+              <span class="select-wrap">
+                <select id="complaint-category" name="category" required>
+                  <% ['Maintenance', 'Parking', 'Security', 'Cleanliness', 'Water / Plumbing', 'Electrical', 'Billing / Accounts', 'Other'].forEach((cat) => { %>
+                  <option value="<%= cat %>"<%= form.category === cat ? ' selected' : '' %>><%= cat %></option>
+                  <% }) %>
+                </select>
+                <svg class="icon icon--sm select-chevron" aria-hidden="true"><use href="/icons.svg#i-chevron-down"></use></svg>
+              </span>
+            </div>
+
+            <div class="field">
+              <label class="field-label" for="complaint-flat">Flat number <span class="optional">Optional</span></label>
+              <input id="complaint-flat" name="flatNo" type="text" value="<%= form.flatNo %>" placeholder="e.g. A-202" maxlength="20">
+            </div>
+
+            <div class="field">
+              <label class="field-label" for="complaint-name">Your name <span class="req" aria-hidden="true">*</span></label>
+              <input id="complaint-name" name="name" type="text" value="<%= form.name %>" maxlength="100" required>
+            </div>
+
+            <div class="field">
+              <label class="field-label" for="complaint-mobile">Mobile number <span class="optional">Optional</span></label>
+              <input id="complaint-mobile" name="mobile" type="tel" value="<%= form.mobile %>" maxlength="18">
+            </div>
+
+            <div class="field">
+              <label class="field-label" for="complaint-email">Your email <span class="optional">Optional</span></label>
+              <input id="complaint-email" name="email" type="email" value="<%= form.email %>" maxlength="254">
+            </div>
+          </div>
+
+          <div class="field">
+            <label class="field-label" for="complaint-subject">Subject <span class="req" aria-hidden="true">*</span></label>
+            <input id="complaint-subject" name="subject" type="text" value="<%= form.subject %>" placeholder="Brief summary" maxlength="160" required>
+          </div>
+
+          <div class="field">
+            <label class="field-label" for="complaint-details">Details <span class="req" aria-hidden="true">*</span></label>
+            <textarea id="complaint-details" name="details" rows="5" maxlength="2000" placeholder="Provide full details about the complaint or suggestion..." required><%= form.details %></textarea>
+          </div>
+
+          <div style="display: flex; gap: 12px; align-items: center;">
+            <button class="btn btn-primary btn-lg" type="submit">
+              Submit &amp; notify society office
+              <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-arrow-right"></use></svg>
+            </button>
+          </div>
+        </form>
+      </section>
+    </div>
+  </section>
+</main>
+
+<%- include('partials/footer') %>
+<%- include('partials/foot') %>

@@ -106,25 +106,64 @@
 
               <div class="form-section-body household-grid">
                 <div class="household-fields">
-                  <div class="field<%= errors.flatNo ? ' has-error' : '' %>">
-                    <label class="field-label" for="flatNo">Flat number <span class="req" aria-hidden="true">*</span></label>
-                    <input
-                      id="flatNo"
-                      name="flatNo"
-                      type="text"
-                      value="<%= form.flatNo %>"
-                      placeholder="e.g. A-101"
-                      maxlength="20"
-                      autocomplete="off"
-                      autocapitalize="characters"
-                      pattern="[A-Za-z0-9][A-Za-z0-9\/ \-]*"
-                      title="Use letters, numbers, hyphens or slashes (for example, A-101)."
-                      required
-                      aria-describedby="flatNo-hint<%= errors.flatNo ? ' flatNo-error' : '' %>"
-                      <%- errors.flatNo ? 'aria-invalid="true"' : '' %>
-                    >
-                    <p class="field-hint" id="flatNo-hint">Exactly as it appears on your door — for example, A-101 or B-204.</p>
-                    <% if (errors.flatNo) { %><p class="field-error" id="flatNo-error"><%= errors.flatNo %></p><% } %>
+                  <div class="field-grid">
+                    <div class="field<%= errors.wing ? ' has-error' : '' %>">
+                      <label class="field-label" for="wing">Wing <span class="req" aria-hidden="true">*</span></label>
+                      <span class="select-wrap">
+                        <select id="wing" name="wing" required data-flat-wing>
+                          <option value=""<%= !form.wing ? ' selected' : '' %>>Select wing</option>
+                          <option value="A"<%= form.wing === 'A' ? ' selected' : '' %>>A</option>
+                          <option value="B"<%= form.wing === 'B' ? ' selected' : '' %>>B</option>
+                        </select>
+                        <svg class="icon icon--sm select-chevron" aria-hidden="true"><use href="/icons.svg#i-chevron-down"></use></svg>
+                      </span>
+                      <% if (errors.wing) { %><p class="field-error" id="wing-error"><%= errors.wing %></p><% } %>
+                    </div>
+
+                    <div class="field<%= errors.flatNo ? ' has-error' : '' %>">
+                      <label class="field-label" for="flatNumber">Flat number <span class="req" aria-hidden="true">*</span></label>
+                      <input
+                        id="flatNumber"
+                        name="flatNumber"
+                        type="text"
+                        value="<%= form.flatNumber || '' %>"
+                        placeholder="e.g. 202"
+                        maxlength="16"
+                        autocomplete="off"
+                        required
+                        data-flat-number
+                        aria-describedby="flatNo-hint<%= errors.flatNo ? ' flatNo-error' : '' %>"
+                        <%- errors.flatNo ? 'aria-invalid="true"' : '' %>
+                      >
+                      <input type="hidden" id="flatNo" name="flatNo" value="<%= form.flatNo %>" data-flat-combined>
+                      <% if (errors.flatNo) { %><p class="field-error" id="flatNo-error"><%= errors.flatNo %></p><% } %>
+                    </div>
+                  </div>
+                  <p class="field-hint" id="flatNo-hint">
+                    <% if (form.wing && form.flatNumber) { %>
+                    User ID: <strong data-flat-userid><%= form.wing %><%= String(form.flatNumber).replace(/[^A-Za-z0-9]/g, '').toUpperCase() %></strong> · Display: <strong data-flat-display><%= form.wing %>-<%= String(form.flatNumber).trim().toUpperCase() %></strong>
+                    <% } else { %>
+                    e.g. Wing <strong>A</strong> and Flat number <strong>202</strong> gives User ID <strong data-flat-userid>A202</strong> and displays as <strong data-flat-display>A-202</strong>.
+                    <% } %>
+                  </p>
+
+                  <div class="field<%= errors.carpetArea ? ' has-error' : '' %>">
+                    <label class="field-label" for="carpetArea">Carpet <span class="optional">Optional</span></label>
+                    <div style="display: flex; align-items: center; gap: 8px;">
+                      <input
+                        id="carpetArea"
+                        name="carpetArea"
+                        type="text"
+                        value="<%= form.carpetArea || '' %>"
+                        placeholder="e.g. 650"
+                        maxlength="20"
+                        inputmode="decimal"
+                        style="max-width: 160px;"
+                        <%- errors.carpetArea ? 'aria-invalid="true" aria-describedby="carpetArea-error"' : '' %>
+                      >
+                      <span class="field-hint" style="margin: 0; white-space: nowrap;">Sqft (as per Agreement)</span>
+                    </div>
+                    <% if (errors.carpetArea) { %><p class="field-error" id="carpetArea-error"><%= errors.carpetArea %></p><% } %>
                   </div>
 
                   <fieldset class="field field--fieldset<%= errors.selfOccupied ? ' has-error' : '' %>" aria-describedby="<%= errors.selfOccupied ? 'selfOccupied-error' : 'selfOccupied-hint' %>">
@@ -373,34 +412,6 @@
                     <% if (errors.bloodGroup) { %><p class="field-error" id="bloodGroup-error"><%= errors.bloodGroup %></p><% } %>
                   </div>
 
-                  <div class="field field--full<%= errors.careOf ? ' has-error' : '' %>">
-                    <label class="field-label" for="careOf">C/O address <span class="optional">Optional</span></label>
-                    <input
-                      id="careOf"
-                      name="careOf"
-                      type="text"
-                      value="<%= form.careOf %>"
-                      placeholder="e.g. Late Shri Ramesh Sharma, or the flat owner’s name"
-                      maxlength="150"
-                      autocomplete="off"
-                      <%- errors.careOf ? 'aria-invalid="true" aria-describedby="careOf-error"' : '' %>
-                    >
-                    <% if (errors.careOf) { %><p class="field-error" id="careOf-error"><%= errors.careOf %></p><% } %>
-                  </div>
-
-                  <div class="field field--full<%= errors.address ? ' has-error' : '' %>">
-                    <label class="field-label" for="address">Residential address <span class="optional">Optional</span></label>
-                    <textarea
-                      id="address"
-                      name="address"
-                      rows="3"
-                      maxlength="300"
-                      placeholder="e.g. A-101, Yamuna Krupa CHS, Sector 20, Airoli, Navi Mumbai 400708"
-                      autocomplete="street-address"
-                      <%- errors.address ? 'aria-invalid="true" aria-describedby="address-error"' : '' %>
-                    ><%= form.address %></textarea>
-                    <% if (errors.address) { %><p class="field-error" id="address-error"><%= errors.address %></p><% } %>
-                  </div>
                 </div>
               </div>
             </section>

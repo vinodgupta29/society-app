@@ -106,7 +106,13 @@ class MemberService {
 
     if (blood) {
       params.blood = blood;
-      conditions.push('m.blood_group = :blood');
+      conditions.push(`(
+        m.blood_group = :blood
+        OR EXISTS (
+          SELECT 1 FROM family_members f
+          WHERE f.member_id = m.id AND f.blood_group = :blood
+        )
+      )`);
     }
 
     const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
@@ -130,12 +136,31 @@ class MemberService {
       )
       .all({ ...params, limit: pageSize, offset });
 
+    const matchedFamilyByMember = new Map();
+    if (blood && members.length > 0) {
+      const ids = members.map((m) => m.id);
+      const famRows = this.db
+        .prepare(
+          `SELECT member_id, name, relation, blood_group, mobile
+           FROM family_members
+           WHERE blood_group = ? AND member_id IN (${ids.map(() => '?').join(', ')})
+           ORDER BY position ASC, id ASC`,
+        )
+        .all(blood, ...ids);
+      famRows.forEach((row) => {
+        const key = Number(row.member_id);
+        if (!matchedFamilyByMember.has(key)) matchedFamilyByMember.set(key, []);
+        matchedFamilyByMember.get(key).push(row);
+      });
+    }
+
     return {
       members: members.map((member) => ({
         ...member,
         family_count: Number(member.family_count),
         vehicle_count: Number(member.vehicle_count),
         self_occupied: Number(member.self_occupied),
+        matched_family: matchedFamilyByMember.get(Number(member.id)) || [],
       })),
       total,
       page: safePage,
@@ -245,12 +270,13 @@ class MemberService {
         const result = this.db
           .prepare(
             `INSERT INTO members (
-              flat_no, self_occupied, photo, name, address, care_of, mobile, whatsapp,
+              flat_no, carpet_area, self_occupied, photo, name, address, care_of, mobile, whatsapp,
               email, occupation, dob, blood_group, update_token, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           )
           .run(
             normalizeFlatNo(data.flat_no),
+            data.carpet_area || null,
             data.self_occupied ? 1 : 0,
             data.photo || null,
             data.name,
@@ -286,13 +312,14 @@ class MemberService {
         const result = this.db
           .prepare(
             `UPDATE members SET
-              flat_no = ?, self_occupied = ?, photo = ?, name = ?, address = ?, care_of = ?,
+              flat_no = ?, carpet_area = ?, self_occupied = ?, photo = ?, name = ?, address = ?, care_of = ?,
               mobile = ?, whatsapp = ?, email = ?, occupation = ?, dob = ?, blood_group = ?,
               updated_at = ?
             WHERE id = ?`,
           )
           .run(
             normalizeFlatNo(data.flat_no),
+            data.carpet_area || null,
             data.self_occupied ? 1 : 0,
             data.photo || null,
             data.name,

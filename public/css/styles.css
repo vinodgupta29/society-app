@@ -2667,7 +2667,7 @@ ol {
 
 .filter-form {
   display: grid;
-  grid-template-columns: minmax(260px, 1.85fr) minmax(150px, 0.9fr) minmax(150px, 0.9fr) auto;
+  grid-template-columns: minmax(220px, 1.85fr) minmax(130px, 0.85fr) minmax(130px, 0.85fr) minmax(140px, 0.9fr) auto;
   align-items: end;
   gap: 14px;
 }
@@ -2770,6 +2770,7 @@ ol {
 .filter-actions {
   display: flex;
   align-items: center;
+  min-height: 48px;
   gap: 10px;
 }
 
@@ -2984,19 +2985,26 @@ ol {
 }
 
 .member-card-details {
-  display: grid;
-  gap: 5px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
   margin-bottom: 8px;
   padding: 8px 0;
   border-top: 1px solid var(--line);
   border-bottom: 1px solid var(--line);
+  min-width: 0;
 }
 
 .member-card-details > div {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   min-width: 0;
+  flex: 0 1 auto;
+}
+
+.member-card-details > .member-card-email {
+  flex: 1 1 0;
 }
 
 .member-card-details dt {

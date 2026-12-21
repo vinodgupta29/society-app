@@ -128,6 +128,25 @@ function pluralize(count, singular, plural = `${singular}s`) {
   return `${count} ${Number(count) === 1 ? singular : plural}`;
 }
 
+function formatFlatDisplay(flatNo) {
+  const raw = String(flatNo || '').trim().toUpperCase();
+  if (!raw) return '';
+  const match = raw.match(/^([AB])[\s\-/]*(\d[A-Z0-9]*)$/i);
+  if (match) return `${match[1].toUpperCase()}-${match[2].toUpperCase()}`;
+  return raw;
+}
+
+function flatUserId(flatNo) {
+  return String(flatNo || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
+
+function splitFlatNo(flatNo) {
+  const raw = String(flatNo || '').trim().toUpperCase();
+  const match = raw.match(/^([AB])[\s\-/]*(.+)$/i);
+  if (match) return { wing: match[1].toUpperCase(), flatNumber: match[2].trim() };
+  return { wing: '', flatNumber: raw };
+}
+
 function occupancyLabel(selfOccupied) {
   return selfOccupied ? 'Owner' : 'Tenant';
 }
@@ -167,6 +186,9 @@ module.exports = {
   buildQuery,
   paginationItems,
   pluralize,
+  formatFlatDisplay,
+  flatUserId,
+  splitFlatNo,
   occupancyLabel,
   formatFileSize,
   fileTypeLabel,

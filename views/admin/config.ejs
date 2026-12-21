@@ -1,0 +1,158 @@
+<%- include('../partials/head') %>
+<%- include('../partials/header', { activeNav: 'config' }) %>
+
+<main id="main">
+  <section class="page-hero page-hero--documents">
+    <span class="page-hero-glow" aria-hidden="true"></span>
+    <svg class="page-hero-watermark" aria-hidden="true"><use href="/icons.svg#i-file-text"></use></svg>
+    <div class="container">
+      <nav class="breadcrumbs breadcrumbs--light" aria-label="Breadcrumb">
+        <ol>
+          <li><a href="/">Home</a></li>
+          <li>Settings</li>
+          <li aria-current="page">Config</li>
+        </ol>
+      </nav>
+      <div class="page-hero-copy page-hero-copy--narrow">
+        <p class="eyebrow eyebrow--light">Admin Settings · Config</p>
+        <h1>Documents &amp; Categories</h1>
+        <p>Add new document categories and upload official society documents. Published documents are immediately visible to all members on the Society Documents page.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="documents-body">
+    <div class="container">
+      <% if (notice) { %>
+      <div class="alert alert--success" role="status">
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-check-circle"></use></svg>
+        <div><strong><%= notice %></strong></div>
+      </div>
+      <% } %>
+      <% if (errorMessage) { %>
+      <div class="alert alert--error" role="alert">
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-alert-circle"></use></svg>
+        <div><strong><%= errorMessage %></strong></div>
+      </div>
+      <% } %>
+
+      <div class="field-grid" style="grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); gap: 24px; align-items: start;">
+        <!-- Add category -->
+        <section class="panel" aria-labelledby="add-cat-title">
+          <header class="panel-head">
+            <div>
+              <p class="panel-kicker">Categories</p>
+              <h2 id="add-cat-title">Add new category</h2>
+            </div>
+          </header>
+          <form method="post" action="/admin/settings/config/categories" style="display: grid; gap: 12px;">
+            <div class="field">
+              <label class="field-label" for="category-name">Category name <span class="req" aria-hidden="true">*</span></label>
+              <input id="category-name" name="name" type="text" placeholder="e.g. AGM Minutes, Notices, Audit Reports" maxlength="80" required>
+            </div>
+            <button class="btn btn-soft" type="submit">
+              <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-plus"></use></svg>
+              Add category
+            </button>
+          </form>
+          <div style="margin-top: 18px;">
+            <p class="field-label" style="margin-bottom: 8px;">Existing categories</p>
+            <div style="display: flex; flex-wrap: wrap; gap: 6px;">
+              <% categories.forEach((cat) => { %>
+              <span class="document-category"><%= cat %></span>
+              <% }) %>
+            </div>
+          </div>
+        </section>
+
+        <!-- Upload document -->
+        <section class="panel" aria-labelledby="upload-doc-title">
+          <header class="panel-head">
+            <div>
+              <p class="panel-kicker">Publish</p>
+              <h2 id="upload-doc-title">Upload a document</h2>
+            </div>
+          </header>
+          <form method="post" action="/admin/settings/config/documents" enctype="multipart/form-data" style="display: grid; gap: 14px;">
+            <div class="field">
+              <label class="field-label" for="doc-title">Document title <span class="req" aria-hidden="true">*</span></label>
+              <input id="doc-title" name="title" type="text" placeholder="e.g. Annual General Meeting Minutes 2026" maxlength="140" required>
+            </div>
+            <div class="field">
+              <label class="field-label" for="doc-category">Category <span class="req" aria-hidden="true">*</span></label>
+              <span class="select-wrap">
+                <select id="doc-category" name="category" required>
+                  <% categories.forEach((cat) => { %>
+                  <option value="<%= cat %>"><%= cat %></option>
+                  <% }) %>
+                </select>
+                <svg class="icon icon--sm select-chevron" aria-hidden="true"><use href="/icons.svg#i-chevron-down"></use></svg>
+              </span>
+            </div>
+            <div class="field">
+              <label class="field-label" for="doc-description">Description <span class="optional">Optional</span></label>
+              <textarea id="doc-description" name="description" rows="2" maxlength="600" placeholder="Short summary shown to residents"></textarea>
+            </div>
+            <div class="field">
+              <label class="field-label" for="doc-file">File (PDF, JPG, PNG or WebP) <span class="req" aria-hidden="true">*</span></label>
+              <input id="doc-file" name="documentFile" type="file" accept=".pdf,application/pdf,image/jpeg,image/png,image/webp" required>
+            </div>
+            <button class="btn btn-primary" type="submit">
+              <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-upload"></use></svg>
+              Upload &amp; publish document
+            </button>
+          </form>
+        </section>
+      </div>
+
+      <!-- Existing documents -->
+      <section class="panel" style="margin-top: 28px;" aria-labelledby="all-docs-title">
+        <header class="panel-head panel-head--split">
+          <div>
+            <p class="panel-kicker">Published library</p>
+            <h2 id="all-docs-title">Uploaded documents (<%= documents.length %>)</h2>
+          </div>
+          <a class="btn btn-soft btn-sm" href="/documents">
+            View member page
+            <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-arrow-right"></use></svg>
+          </a>
+        </header>
+
+        <% if (documents.length > 0) { %>
+        <div class="document-list">
+          <% documents.forEach((doc) => { %>
+          <article class="document-card">
+            <span class="document-icon" aria-hidden="true">
+              <svg class="icon"><use href="/icons.svg#i-file-text"></use></svg>
+            </span>
+            <div class="document-main">
+              <div class="document-tags">
+                <span class="document-category"><%= doc.category %></span>
+                <span class="document-type"><%= fileTypeLabel(doc.mime_type) %></span>
+              </div>
+              <h3><%= doc.title %></h3>
+              <% if (doc.description) { %><p class="document-desc"><%= doc.description %></p><% } %>
+              <dl class="document-meta">
+                <div><dt>Published</dt><dd><%= formatDate(doc.published_at) %></dd></div>
+                <div><dt>Size</dt><dd><%= formatFileSize(doc.size_bytes) %></dd></div>
+              </dl>
+            </div>
+            <div class="document-actions">
+              <a class="btn btn-soft btn-sm" href="/documents/<%= doc.id %>/view" target="_blank" rel="noopener">View</a>
+              <form method="post" action="/admin/settings/config/documents/<%= doc.id %>/delete" data-confirm="Delete '<%= doc.title %>' permanently?">
+                <button class="btn btn-ghost btn-sm" type="submit">Delete</button>
+              </form>
+            </div>
+          </article>
+          <% }) %>
+        </div>
+        <% } else { %>
+        <p class="muted">No documents uploaded yet.</p>
+        <% } %>
+      </section>
+    </div>
+  </section>
+</main>
+
+<%- include('../partials/footer') %>
+<%- include('../partials/foot') %>

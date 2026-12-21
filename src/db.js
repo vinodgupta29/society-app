@@ -109,6 +109,27 @@ const SCHEMA = `
 
   CREATE INDEX IF NOT EXISTS idx_activity_created ON activity_logs(created_at DESC, id DESC);
   CREATE INDEX IF NOT EXISTS idx_activity_action ON activity_logs(action);
+
+  CREATE TABLE IF NOT EXISTS document_categories (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL COLLATE NOCASE UNIQUE,
+    created_at TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS complaints (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    flat_no TEXT,
+    name TEXT NOT NULL,
+    email TEXT,
+    mobile TEXT,
+    type TEXT NOT NULL CHECK (type IN ('Complaint', 'Suggestion')),
+    category TEXT NOT NULL,
+    subject TEXT NOT NULL,
+    details TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'Submitted',
+    created_at TEXT NOT NULL
+  );
 `;
 
 function openDatabase(dbPath) {
@@ -137,6 +158,9 @@ function openDatabase(dbPath) {
   }
   if (!memberCols.some((col) => col.name === 'joint_owner_name')) {
     db.exec('ALTER TABLE members ADD COLUMN joint_owner_name TEXT;');
+  }
+  if (!memberCols.some((col) => col.name === 'carpet_area')) {
+    db.exec('ALTER TABLE members ADD COLUMN carpet_area TEXT;');
   }
   return db;
 }

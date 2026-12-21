@@ -7,7 +7,7 @@
     </p>
     <% if (isAuthenticated && !isAdmin) { %>
     <a class="topbar-link" href="/update">
-      Update your household details
+      Update your flat details
       <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-arrow-right"></use></svg>
     </a>
     <% } else if (!isAuthenticated) { %>
@@ -78,7 +78,7 @@
             <li>
               <a href="/members">
                 <span class="submenu-icon"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-users"></use></svg></span>
-                <span><span class="submenu-title">Member directory</span><span class="submenu-desc">Browse registered households</span></span>
+                <span><span class="submenu-title">Member directory</span><span class="submenu-desc">Browse registered Flats</span></span>
               </a>
             </li>
             <% if (!isAdmin) { %>
@@ -89,11 +89,17 @@
               </a>
             </li>
             <% } %>
+            <li>
+              <a href="/complaints">
+                <span class="submenu-icon"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-mail"></use></svg></span>
+                <span><span class="submenu-title">Complaints &amp; Suggestions</span><span class="submenu-desc">Write to the society office</span></span>
+              </a>
+            </li>
             <% if (isAdmin) { %>
             <li>
               <a href="/members/new">
                 <span class="submenu-icon"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-plus"></use></svg></span>
-                <span><span class="submenu-title">Add a household</span><span class="submenu-desc">Fill in the membership form</span></span>
+                <span><span class="submenu-title">Add a Flat</span><span class="submenu-desc">Fill in the membership form</span></span>
               </a>
             </li>
             <% } %>
@@ -102,11 +108,17 @@
         <% } %>
         <% if (isAdmin) { %>
         <li class="has-submenu" data-submenu>
-          <button class="nav-link submenu-toggle<%= ['parking', 'activity'].includes(activeNav) ? ' is-current' : '' %>" type="button" aria-expanded="false" aria-controls="submenu-settings">
+          <button class="nav-link submenu-toggle<%= ['parking', 'activity', 'config'].includes(activeNav) ? ' is-current' : '' %>" type="button" aria-expanded="false" aria-controls="submenu-settings">
             Settings
             <svg class="icon icon--sm submenu-chevron" aria-hidden="true"><use href="/icons.svg#i-chevron-down"></use></svg>
           </button>
           <ul class="submenu" id="submenu-settings">
+            <li>
+              <a href="/admin/settings/config">
+                <span class="submenu-icon"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-file-text"></use></svg></span>
+                <span><span class="submenu-title">Config</span><span class="submenu-desc">Manage document categories &amp; uploads</span></span>
+              </a>
+            </li>
             <li>
               <a href="/admin/parking">
                 <span class="submenu-icon"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-car"></use></svg></span>

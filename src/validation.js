@@ -80,9 +80,15 @@ function parseFormBody(body = {}, existing = null) {
   }
 
   const selfOccupiedRaw = oneLine(first(body.selfOccupied));
+  const wingRaw = oneLine(first(body.wing)).toUpperCase();
+  const flatNumberRaw = oneLine(first(body.flatNumber)).toUpperCase();
+  const combinedFlatNo = wingRaw && flatNumberRaw ? `${wingRaw}-${flatNumberRaw}` : first(body.flatNo);
 
   return {
-    flatNo: first(body.flatNo),
+    wing: wingRaw,
+    flatNumber: flatNumberRaw,
+    flatNo: combinedFlatNo,
+    carpetArea: oneLine(first(body.carpetArea)),
     selfOccupied: selfOccupiedRaw === '1' || selfOccupiedRaw === '0' ? selfOccupiedRaw : '',
     name: first(body.name),
     address: first(body.address),
@@ -101,8 +107,12 @@ function parseFormBody(body = {}, existing = null) {
 }
 
 function formFromMember(member) {
+  const flatMatch = String(member.flat_no || '').trim().toUpperCase().match(/^([AB])[\s\-/]*(.+)$/);
   return {
+    wing: flatMatch ? flatMatch[1] : '',
+    flatNumber: flatMatch ? flatMatch[2].trim() : member.flat_no,
     flatNo: member.flat_no,
+    carpetArea: member.carpet_area || '',
     selfOccupied: member.self_occupied ? '1' : '0',
     name: member.name,
     address: member.address || '',
@@ -137,7 +147,10 @@ function formFromMember(member) {
 
 function emptyForm() {
   return {
+    wing: '',
+    flatNumber: '',
     flatNo: '',
+    carpetArea: '',
     selfOccupied: '1',
     name: '',
     address: '',
@@ -355,8 +368,14 @@ function validateMemberForm(form, uploads, existing = null) {
     });
   });
 
+  const carpetArea = oneLine(form.carpetArea);
+  if (carpetArea.length > 20) {
+    errors.carpetArea = 'Carpet area must be 20 characters or fewer.';
+  }
+
   const data = {
     flat_no: flatNo,
+    carpet_area: carpetArea || null,
     self_occupied: form.selfOccupied === '1' ? 1 : 0,
     name,
     address: address || null,

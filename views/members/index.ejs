@@ -17,7 +17,7 @@
         <div class="page-hero-copy">
           <p class="eyebrow eyebrow--light">Member directory</p>
           <h1>Your neighbours,<br>all in one place.</h1>
-          <p>Find any household by name, flat number, mobile or family member. Open a profile for the full picture — or update your own record in minutes.</p>
+          <p>Find any flat by name, flat number, mobile or family member. Open a profile for the full picture — or update your own record in minutes.</p>
         </div>
 
         <aside class="page-hero-aside">
@@ -37,13 +37,13 @@
     </div>
   </section>
 
-  <section class="directory-body" aria-label="Society households">
+  <section class="directory-body" aria-label="Society flats">
     <div class="container">
       <% if (typeof deleted !== 'undefined' && deleted > 0) { %>
       <div class="alert alert--success" role="status">
         <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-check-circle"></use></svg>
         <div>
-          <strong><%= deleted === 1 ? 'Household deleted.' : `${deleted} households deleted.` %></strong>
+          <strong><%= deleted === 1 ? 'Flat deleted.' : `${deleted} flats deleted.` %></strong>
           <p><%= deleted === 1 ? 'The member record has been removed from the society directory.' : 'The selected member records have been removed from the society directory.' %></p>
         </div>
       </div>
@@ -84,10 +84,10 @@
           </div>
 
           <div class="filter-field">
-            <label for="directory-occupancy">Occupancy</label>
+            <label for="directory-occupancy">Type</label>
             <div class="select-wrap">
               <select id="directory-occupancy" name="occupancy" data-auto-submit>
-                <option value=""<%= filters.occupancy === '' ? ' selected' : '' %>>All households</option>
+                <option value=""<%= filters.occupancy === '' ? ' selected' : '' %>>All</option>
                 <option value="self"<%= filters.occupancy === 'self' ? ' selected' : '' %>>Owner</option>
                 <option value="rented"<%= filters.occupancy === 'rented' ? ' selected' : '' %>>Tenant</option>
               </select>
@@ -109,10 +109,6 @@
           </div>
 
           <div class="filter-actions">
-            <button class="btn btn-primary" type="submit">
-              <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-search"></use></svg>
-              Search
-            </button>
             <a class="filter-clear" href="/members" data-clear-filters<%= hasFilters ? '' : ' hidden' %>>Clear</a>
           </div>
         </form>
@@ -152,27 +148,21 @@
       <div class="results-head">
         <div>
           <% if (result.total > 0) { %>
-          <p class="results-kicker">Showing <%= firstResult %>–<%= lastResult %> of <%= pluralize(result.total, 'household') %></p>
-          <h2>Registered households</h2>
+          <p class="results-kicker">Showing <%= firstResult %>–<%= lastResult %> of <%= pluralize(result.total, 'Flat', 'Flats') %></p>
+          <h2>Registered Flats</h2>
           <% } else { %>
           <p class="results-kicker">Directory search</p>
-          <h2>No households found</h2>
+          <h2>No Flats found</h2>
           <% } %>
         </div>
         <div class="results-side">
           <% if (hasFilters) { %>
           <a class="text-link text-link--muted" href="/members<%= view === 'list' ? '?view=list' : '' %>">
-            View all households
+            View all Flats
             <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-arrow-right"></use></svg>
           </a>
           <% } else { %>
           <p class="results-sort"><svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-home"></use></svg> Sorted by flat number</p>
-          <% } %>
-          <% if (isAdmin) { %>
-          <a class="btn btn-soft btn-sm" href="/admin/import-export">
-            <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-upload"></use></svg>
-            <span>Import / Export</span>
-          </a>
           <% } %>
           <div class="view-switch" role="group" aria-label="Choose a layout">
             <a class="view-switch-btn<%= view === 'grid' ? ' is-active' : '' %>" href="<%= gridViewUrl %>"<%- view === 'grid' ? ' aria-current="true"' : '' %> title="Grid view">
@@ -189,7 +179,7 @@
 
       <% if (result.members.length > 0) { %>
       <% if (isAdmin) { %>
-      <form method="post" action="/members/bulk-delete" data-bulk-delete-form data-confirm="Delete the selected households permanently? This cannot be undone.">
+      <form method="post" action="/members/bulk-delete" data-bulk-delete-form data-confirm="Delete the selected Flats permanently? This cannot be undone.">
         <div class="results-head" style="margin-bottom: 1rem;">
           <label style="display: inline-flex; align-items: center; gap: 0.5rem; cursor: pointer; font-weight: 600;">
             <input type="checkbox" data-select-all-members>
@@ -219,10 +209,14 @@
             </a>
             <div class="member-card-id">
               <div class="member-card-tags">
-                <span class="flat-pill"><%= member.flat_no %></span>
+                <span class="flat-pill"><%= formatFlatDisplay(member.flat_no) %></span>
                 <span class="status-pill <%= member.self_occupied ? 'status-pill--self' : 'status-pill--rented' %>">
                   <span class="status-dot" aria-hidden="true"></span>
                   <%= occupancyLabel(member.self_occupied) %>
+                </span>
+                <span class="meta-chip" title="Vehicles">
+                  <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-car"></use></svg>
+                  <%= pluralize(member.vehicle_count, 'vehicle') %>
                 </span>
               </div>
               <h3><a href="/members/<%= member.id %>"><%= formatMemberName(member) %></a></h3>
@@ -247,18 +241,22 @@
             </div>
           </dl>
 
+          <% if (member.blood_group || (filters.blood && member.matched_family && member.matched_family.length > 0)) { %>
           <div class="member-card-meta">
-            <span class="meta-chip">
-              <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-car"></use></svg>
-              <%= pluralize(member.vehicle_count, 'vehicle') %>
-            </span>
             <% if (member.blood_group) { %>
-            <span class="meta-chip meta-chip--blood" title="Blood group">
+            <span class="meta-chip meta-chip--blood" title="Owner blood group">
               <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-droplet"></use></svg>
               <%= member.blood_group %>
             </span>
             <% } %>
+            <% if (filters.blood && member.matched_family && member.matched_family.length > 0) { %>
+            <div style="width: 100%; margin-top: 6px; padding: 6px 10px; border-left: 3px solid var(--terracotta); background: var(--cream); border-radius: 6px; font-size: 12px;">
+              <strong style="color: var(--ink);">Family match (<%= filters.blood %>):</strong>
+              <% member.matched_family.forEach((fm, idx) => { %><%= idx > 0 ? ', ' : ' ' %><%= fm.name %> (<%= fm.relation %>)<% }) %>
+            </div>
+            <% } %>
           </div>
+          <% } %>
         </article>
         <% }) %>
       </div>
@@ -313,12 +311,12 @@
         <span class="empty-state-icon" aria-hidden="true">
           <svg class="icon"><use href="/icons.svg#i-search"></use></svg>
         </span>
-        <h3>We couldn’t find a household like that</h3>
+        <h3>We couldn’t find a Flat like that</h3>
         <p>
           <% if (hasFilters) { %>
           Try a shorter name, a flat number such as <strong>A-101</strong>, or clear the filters to see everyone.
           <% } else { %>
-          The register is empty for now. Add the first household to get the directory started.
+          The register is empty for now. Add the first Flat to get the directory started.
           <% } %>
         </p>
         <div class="empty-state-actions">
@@ -327,7 +325,7 @@
           <% } %>
           <% if (isAdmin) { %>
           <a class="btn <%= hasFilters ? 'btn-ghost' : 'btn-primary' %>" href="/members/new">
-            Add a household
+            Add a Flat
             <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-plus"></use></svg>
           </a>
           <% } %>
@@ -335,6 +333,34 @@
       </div>
       <% } %>
       </div>
+
+      <% if (isAdmin) { %>
+      <section class="panel" style="margin-top: 32px;" aria-labelledby="inline-import-export-title">
+        <header class="panel-head panel-head--split">
+          <div>
+            <p class="panel-kicker">Admin data tools</p>
+            <h2 id="inline-import-export-title">Import / Export Flats (CSV)</h2>
+          </div>
+          <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+            <a class="btn btn-soft btn-sm" href="/admin/members/import-template">
+              <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-download"></use></svg>
+              Download template
+            </a>
+            <a class="btn btn-primary btn-sm" href="/admin/members/export">
+              <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-download"></use></svg>
+              Export all Flats
+            </a>
+          </div>
+        </header>
+        <form method="post" action="/admin/members/import" enctype="multipart/form-data" style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 8px;">
+          <input type="file" name="csvFile" accept=".csv,text/csv" required>
+          <button class="btn btn-gold btn-sm" type="submit">
+            <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-upload"></use></svg>
+            Import CSV
+          </button>
+        </form>
+      </section>
+      <% } %>
     </div>
   </section>
 </main>

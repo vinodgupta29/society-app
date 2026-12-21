@@ -26,7 +26,7 @@
 
           <div class="profile-identity-text">
             <div class="profile-tags">
-              <span class="flat-pill flat-pill--light">Flat <%= member.flat_no %></span>
+              <span class="flat-pill flat-pill--light">Flat <%= formatFlatDisplay(member.flat_no) %></span>
               <span class="status-pill <%= member.self_occupied ? 'status-pill--self-dark' : 'status-pill--rented-dark' %>">
                 <span class="status-dot" aria-hidden="true"></span>
                 <%= occupancyLabel(member.self_occupied) %>
@@ -118,8 +118,14 @@
               </div>
               <div class="detail-item">
                 <dt>Flat number</dt>
-                <dd><span class="flat-pill"><%= member.flat_no %></span></dd>
+                <dd><span class="flat-pill"><%= formatFlatDisplay(member.flat_no) %></span></dd>
               </div>
+              <% if (member.carpet_area) { %>
+              <div class="detail-item">
+                <dt>Carpet area</dt>
+                <dd><%= member.carpet_area %> Sqft (as per Agreement)</dd>
+              </div>
+              <% } %>
               <div class="detail-item">
                 <dt>Occupation</dt>
                 <dd><%= member.occupation || 'Not provided' %></dd>
@@ -380,7 +386,7 @@
             </dl>
             <a class="text-link mini-panel-link" href="/members">
               <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-chevron-left"></use></svg>
-              Back to all households
+              Back to all Flats
             </a>
           </section>
 
