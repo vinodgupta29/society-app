@@ -1,0 +1,125 @@
+<div class="topbar">
+  <div class="container topbar-inner">
+    <p class="topbar-note">
+      <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-leaf"></use></svg>
+      <span class="topbar-note-long">The digital noticeboard for <%= society.name %></span>
+      <span class="topbar-note-short">Your society, online</span>
+    </p>
+    <% if (isAuthenticated) { %>
+    <a class="topbar-link" href="/update">
+      Update your household details
+      <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-arrow-right"></use></svg>
+    </a>
+    <% } else { %>
+    <a class="topbar-link" href="/documents">
+      View society documents
+      <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-arrow-right"></use></svg>
+    </a>
+    <% } %>
+  </div>
+</div>
+
+<header class="site-header" data-header>
+  <div class="container header-inner">
+    <a class="brand" href="/" aria-label="<%= society.name %> — home">
+      <img class="brand-mark" src="/logo.svg" alt="" width="44" height="44">
+      <span class="brand-text">
+        <span class="brand-name"><%= society.name %></span>
+        <span class="brand-sub"><%= society.locality %></span>
+      </span>
+    </a>
+
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="primary-nav" data-nav-toggle>
+      <span class="sr-only">Open menu</span>
+      <svg class="icon nav-toggle-open" aria-hidden="true"><use href="/icons.svg#i-menu"></use></svg>
+      <svg class="icon nav-toggle-close" aria-hidden="true"><use href="/icons.svg#i-x"></use></svg>
+    </button>
+
+    <nav class="primary-nav" id="primary-nav" aria-label="Primary navigation" data-nav>
+      <ul class="nav-list">
+        <li>
+          <a class="nav-link<%= activeNav === 'home' ? ' is-current' : '' %>" href="/"<%- activeNav === 'home' ? ' aria-current="page"' : '' %>>Home</a>
+        </li>
+        <li class="has-submenu" data-submenu>
+          <button class="nav-link submenu-toggle" type="button" aria-expanded="false" aria-controls="submenu-society">
+            Society
+            <svg class="icon icon--sm submenu-chevron" aria-hidden="true"><use href="/icons.svg#i-chevron-down"></use></svg>
+          </button>
+          <ul class="submenu" id="submenu-society">
+            <li>
+              <a href="/#about">
+                <span class="submenu-icon"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-home"></use></svg></span>
+                <span><span class="submenu-title">About the society</span><span class="submenu-desc">Our community and what we value</span></span>
+              </a>
+            </li>
+            <li>
+              <a href="/#glance">
+                <span class="submenu-icon"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-id-card"></use></svg></span>
+                <span><span class="submenu-title">At a glance</span><span class="submenu-desc">Office hours, contact and location</span></span>
+              </a>
+            </li>
+          </ul>
+        </li>
+        <li>
+          <a class="nav-link<%= activeNav === 'documents' ? ' is-current' : '' %>" href="/documents"<%- activeNav === 'documents' ? ' aria-current="page"' : '' %>>Documents</a>
+        </li>
+        <% if (isAuthenticated) { %>
+        <li class="has-submenu" data-submenu>
+          <button class="nav-link submenu-toggle<%= ['members', 'update'].includes(activeNav) ? ' is-current' : '' %>" type="button" aria-expanded="false" aria-controls="submenu-members">
+            Members
+            <svg class="icon icon--sm submenu-chevron" aria-hidden="true"><use href="/icons.svg#i-chevron-down"></use></svg>
+          </button>
+          <ul class="submenu" id="submenu-members">
+            <li>
+              <a href="/members">
+                <span class="submenu-icon"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-users"></use></svg></span>
+                <span><span class="submenu-title">Member directory</span><span class="submenu-desc">Browse registered households</span></span>
+              </a>
+            </li>
+            <li>
+              <a href="/update">
+                <span class="submenu-icon"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-edit"></use></svg></span>
+                <span><span class="submenu-title">Update your details</span><span class="submenu-desc">Keep your family record current</span></span>
+              </a>
+            </li>
+            <% if (isAdmin) { %>
+            <li>
+              <a href="/members/new">
+                <span class="submenu-icon"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-plus"></use></svg></span>
+                <span><span class="submenu-title">Add a household</span><span class="submenu-desc">Fill in the membership form</span></span>
+              </a>
+            </li>
+            <% } %>
+          </ul>
+        </li>
+        <% } %>
+        <% if (isAdmin) { %>
+        <li>
+          <a class="nav-link<%= activeNav === 'parking' ? ' is-current' : '' %>" href="/admin/parking"<%- activeNav === 'parking' ? ' aria-current="page"' : '' %>>Parking</a>
+        </li>
+        <% } %>
+      </ul>
+
+      <div class="nav-auth">
+        <% if (isAuthenticated) { %>
+        <span class="nav-role-badge nav-role-badge--<%= currentUser.role %>" title="Signed in as <%= currentUser.username %>">
+          <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#<%= isAdmin ? 'i-shield' : 'i-user' %>"></use></svg>
+          <span><%= isAdmin ? 'Admin' : 'Resident' %></span>
+        </span>
+        <form class="nav-logout-form" method="post" action="/logout">
+          <button class="btn btn-ghost btn-sm nav-logout-btn" type="submit">
+            <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-log-out"></use></svg>
+            <span>Logout</span>
+          </button>
+        </form>
+        <% } else { %>
+        <a class="btn btn-primary btn-sm nav-login-btn" href="/login"<%- activeNav === 'login' ? ' aria-current="page"' : '' %>>
+          <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-log-in"></use></svg>
+          <span>Login</span>
+        </a>
+        <% } %>
+      </div>
+    </nav>
+  </div>
+</header>
+<div class="nav-scrim" data-nav-close></div>

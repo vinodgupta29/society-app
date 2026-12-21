@@ -1,0 +1,123 @@
+<%- include('partials/head') %>
+<%- include('partials/header', { activeNav: 'login' }) %>
+
+<main id="main">
+  <section class="page-hero page-hero--login">
+    <span class="page-hero-glow" aria-hidden="true"></span>
+    <svg class="page-hero-watermark" aria-hidden="true"><use href="/icons.svg#i-lock"></use></svg>
+    <div class="container">
+      <nav class="breadcrumbs breadcrumbs--light" aria-label="Breadcrumb">
+        <ol>
+          <li><a href="/">Home</a></li>
+          <li aria-current="page">Login</li>
+        </ol>
+      </nav>
+
+      <div class="page-hero-copy page-hero-copy--narrow">
+        <p class="eyebrow eyebrow--light">Member &amp; Admin portal</p>
+        <h1>Sign in to <%= society.name %></h1>
+        <p>One login for residents and society administrators. Your access and available sections are decided automatically from your account.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="login-body">
+    <div class="container">
+      <div class="login-card">
+        <div class="login-form-col">
+          <p class="panel-kicker">Account login</p>
+          <h2>Welcome back</h2>
+          <p class="login-lead">Enter your username and password to continue.</p>
+
+          <% if (error) { %>
+          <div class="alert alert--error alert--inline" role="alert">
+            <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-alert-circle"></use></svg>
+            <div>
+              <strong>Sign in failed.</strong>
+              <p><%= error %></p>
+            </div>
+          </div>
+          <% } %>
+
+          <form class="login-form" method="post" action="/login" novalidate>
+            <% if (nextUrl) { %>
+            <input type="hidden" name="next" value="<%= nextUrl %>">
+            <% } %>
+
+            <div class="field">
+              <label class="field-label" for="login-username">Username <span class="req" aria-hidden="true">*</span></label>
+              <input
+                id="login-username"
+                name="username"
+                type="text"
+                value="<%= username %>"
+                placeholder="Enter your username"
+                autocomplete="username"
+                required
+                autofocus
+              >
+            </div>
+
+            <div class="field">
+              <label class="field-label" for="login-password">Password <span class="req" aria-hidden="true">*</span></label>
+              <input
+                id="login-password"
+                name="password"
+                type="password"
+                placeholder="Enter your password"
+                autocomplete="current-password"
+                required
+              >
+            </div>
+
+            <button class="btn btn-primary btn-lg btn-block" type="submit">
+              <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-log-in"></use></svg>
+              Sign in
+            </button>
+          </form>
+
+          <% if (showDemoHint) { %>
+          <div class="login-demo-hint">
+            <p class="login-demo-title">
+              <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-info"></use></svg>
+              <span>Local demo accounts</span>
+            </p>
+            <ul>
+              <li><strong>Admin:</strong> <code><%= demoAdminUser %></code> / <code><%= demoAdminPass %></code></li>
+              <li><strong>Resident:</strong> <code><%= demoResidentUser %></code> / <code><%= demoResidentPass %></code></li>
+            </ul>
+          </div>
+          <% } %>
+        </div>
+
+        <aside class="login-aside">
+          <span class="login-aside-icon" aria-hidden="true">
+            <svg class="icon"><use href="/icons.svg#i-shield"></use></svg>
+          </span>
+          <h2>Role-based access</h2>
+          <p>After signing in, the portal shows the tools relevant to your role in the society.</p>
+
+          <ul class="login-role-list">
+            <li>
+              <span class="login-role-icon"><svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-user"></use></svg></span>
+              <div>
+                <strong>Resident</strong>
+                <p>View society documents, browse the member directory and update household details.</p>
+              </div>
+            </li>
+            <li>
+              <span class="login-role-icon"><svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-shield"></use></svg></span>
+              <div>
+                <strong>Admin</strong>
+                <p>Manage household records, access Parking &amp; Non-Occupancy reports, export CSVs and update vehicle numbers.</p>
+              </div>
+            </li>
+          </ul>
+        </aside>
+      </div>
+    </div>
+  </section>
+</main>
+
+<%- include('partials/footer') %>
+<%- include('partials/foot') %>

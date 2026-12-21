@@ -1,0 +1,315 @@
+<%- include('partials/head') %>
+<%- include('partials/header', { activeNav: 'home' }) %>
+
+<main id="main">
+  <!-- Hero -->
+  <section class="hero">
+    <div class="container">
+      <div class="hero-grid">
+        <div class="hero-copy">
+          <p class="hero-local" lang="mr"><%= society.nameLocal %></p>
+          <p class="eyebrow eyebrow--pill">
+            <span class="eyebrow-dot" aria-hidden="true"></span>
+            Welcome to <%= society.name %>
+          </p>
+          <h1>A closer-knit community, <em>beautifully</em> organised.</h1>
+          <p class="hero-lead">
+            The digital home of <%= society.name %> — official society documents, office details and simple ways to keep your household record current, all in one warm, welcoming place.
+          </p>
+          <div class="hero-actions">
+            <a class="btn btn-primary btn-lg" href="/documents">
+              View society documents
+              <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-arrow-right"></use></svg>
+            </a>
+            <a class="btn btn-ghost btn-lg" href="/update">
+              Update your details
+              <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-arrow-up-right"></use></svg>
+            </a>
+          </div>
+
+          <div class="hero-proof">
+            <span class="hero-proof-icon" aria-hidden="true">
+              <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-home"></use></svg>
+            </span>
+            <p>
+              A community of <strong><%= stats.households %> households</strong> and <strong><%= stats.residents %> residents</strong> in <%= society.locality %>.
+            </p>
+          </div>
+        </div>
+
+        <%- include('partials/hero-art') %>
+      </div>
+
+      <div class="stats-band" aria-label="Society at a glance">
+        <div class="stat">
+          <span class="stat-icon stat-icon--green"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-home"></use></svg></span>
+          <span class="stat-body">
+            <span class="stat-number"><%= stats.households %></span>
+            <span class="stat-label">Registered households</span>
+          </span>
+        </div>
+        <div class="stat">
+          <span class="stat-icon stat-icon--gold"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-users"></use></svg></span>
+          <span class="stat-body">
+            <span class="stat-number"><%= stats.residents %></span>
+            <span class="stat-label">Residents &amp; family</span>
+          </span>
+        </div>
+        <div class="stat">
+          <span class="stat-icon stat-icon--clay"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-car"></use></svg></span>
+          <span class="stat-body">
+            <span class="stat-number"><%= stats.vehicles %></span>
+            <span class="stat-label">Vehicles on record</span>
+          </span>
+        </div>
+        <div class="stat">
+          <span class="stat-icon stat-icon--sage"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-shield"></use></svg></span>
+          <span class="stat-body">
+            <span class="stat-number"><%= stats.selfOccupied %></span>
+            <span class="stat-label">Self-occupied homes</span>
+          </span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- About / At a glance -->
+  <section class="section about-section" id="about">
+    <div class="container about-grid">
+      <div class="about-copy">
+        <p class="eyebrow">About the society</p>
+        <h2 class="section-title">More than a list of flats.<br>A community, looked after.</h2>
+        <p class="section-lead">
+          <%= society.name %> is home to families of every shape and size. This is our digital noticeboard — a place for official society documents, office information and keeping our community records in one reliable place.
+        </p>
+        <p class="section-text">
+          From the Occupancy Certificate to everyday updates, everything members need is easy to find. No paper files to chase, no out-of-date notices.
+        </p>
+        <ul class="check-list">
+          <li>
+            <span class="check-list-icon"><svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-check"></use></svg></span>
+            <span><strong>Official society documents</strong> published by the office, ready to view or download.</span>
+          </li>
+          <li>
+            <span class="check-list-icon"><svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-check"></use></svg></span>
+            <span><strong>Office details at hand</strong> — address, hours, registration and contact in one place.</span>
+          </li>
+          <li>
+            <span class="check-list-icon"><svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-check"></use></svg></span>
+            <span><strong>Household details, kept current</strong> with a personal update link for every member.</span>
+          </li>
+        </ul>
+        <a class="text-link" href="/update">
+          Update your household details
+          <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-arrow-right"></use></svg>
+        </a>
+      </div>
+
+      <aside class="glance-card" id="glance" aria-labelledby="glance-title">
+        <div class="glance-card-top">
+          <span class="glance-stamp" aria-hidden="true">
+            <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-leaf"></use></svg>
+          </span>
+          <p class="glance-kicker">At a glance</p>
+          <h3 id="glance-title">Society at a glance</h3>
+          <p class="glance-sub">Office details, registration and a few numbers that describe our community.</p>
+        </div>
+
+        <dl class="glance-list">
+          <div>
+            <dt><svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-map-pin"></use></svg> Address</dt>
+            <dd><%= society.address %></dd>
+          </div>
+          <div>
+            <dt><svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-clock"></use></svg> Office hours</dt>
+            <dd><%= society.officeHours %></dd>
+          </div>
+          <% if (society.phone) { %>
+          <div>
+            <dt><svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-phone"></use></svg> Phone</dt>
+            <dd><a href="<%= society.phoneHref %>"><%= society.phone %></a></dd>
+          </div>
+          <% } %>
+          <div>
+            <dt><svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-mail"></use></svg> Email</dt>
+            <dd><a href="mailto:<%= society.email %>"><%= society.email %></a></dd>
+          </div>
+          <div>
+            <dt><svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-id-card"></use></svg> Registration no.</dt>
+            <dd><%= society.registrationNo %></dd>
+          </div>
+        </dl>
+
+        <div class="glance-split">
+          <div>
+            <span class="glance-split-number"><%= stats.selfOccupied %></span>
+            <span class="glance-split-label">Self-occupied</span>
+          </div>
+          <div>
+            <span class="glance-split-number"><%= stats.rented %></span>
+            <span class="glance-split-label">Rented homes</span>
+          </div>
+          <div>
+            <span class="glance-split-number"><%= stats.households %></span>
+            <span class="glance-split-label">Households</span>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- Society services -->
+  <section class="section section--features" id="services">
+    <div class="container">
+      <div class="section-head section-head--split">
+        <div>
+          <p class="eyebrow">Society services</p>
+          <h2 class="section-title">Everything you need,<br>ready when you are.</h2>
+        </div>
+        <p class="section-head-note">Official documents and household updates in one place — with room for more society services as they arrive.</p>
+      </div>
+
+      <div class="feature-grid">
+        <article class="feature-card feature-card--documents">
+          <div class="feature-visual feature-visual--documents" aria-hidden="true">
+            <div class="mock-documents">
+              <div class="mock-doc-sheet">
+                <span class="mock-doc-icon"><svg class="icon"><use href="/icons.svg#i-file-text"></use></svg></span>
+                <span class="mock-doc-lines">
+                  <span class="mock-doc-line mock-doc-line--title"></span>
+                  <span class="mock-doc-line"></span>
+                  <span class="mock-doc-line"></span>
+                  <span class="mock-doc-line mock-doc-line--short"></span>
+                </span>
+                <span class="mock-doc-seal"><svg class="icon icon--sm"><use href="/icons.svg#i-shield"></use></svg></span>
+              </div>
+              <div class="mock-doc-list">
+                <div class="mock-doc-item">
+                  <span class="mock-doc-item-icon"><svg class="icon icon--sm"><use href="/icons.svg#i-file-text"></use></svg></span>
+                  <span class="mock-doc-item-name">Occupancy Certificate</span>
+                  <span class="mock-doc-tag">PDF</span>
+                </div>
+                <div class="mock-doc-item">
+                  <span class="mock-doc-item-icon"><svg class="icon icon--sm"><use href="/icons.svg#i-file-text"></use></svg></span>
+                  <span class="mock-doc-item-name">Lease Deed</span>
+                  <span class="mock-doc-tag">PDF</span>
+                </div>
+                <div class="mock-doc-item">
+                  <span class="mock-doc-item-icon"><svg class="icon icon--sm"><use href="/icons.svg#i-file-text"></use></svg></span>
+                  <span class="mock-doc-item-name">Registration Certificate</span>
+                  <span class="mock-doc-tag">PDF</span>
+                </div>
+              </div>
+            </div>
+            <span class="feature-badge feature-badge--top"><svg class="icon icon--sm"><use href="/icons.svg#i-shield"></use></svg> Published by the office</span>
+          </div>
+          <div class="feature-body">
+            <p class="feature-number">01 <span>·</span> Society documents</p>
+            <h3>Official records, always within reach.</h3>
+            <p>View or download society documents published by the office — from the Occupancy Certificate to the Lease Deed and registration records.</p>
+            <ul class="feature-list feature-list--documents">
+              <% if (documents.length > 0) { %>
+              <% documents.forEach((doc) => { %>
+              <li class="feature-document">
+                <span class="feature-document-name">
+                  <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-file-text"></use></svg>
+                  <span><%= doc.title %></span>
+                </span>
+                <span class="feature-document-actions">
+                  <a href="/documents/<%= doc.id %>/view" target="_blank" rel="noopener">View</a>
+                  <a href="/documents/<%= doc.id %>/download">Download</a>
+                </span>
+              </li>
+              <% }) %>
+              <% } else { %>
+              <li class="feature-document feature-document--empty">Documents published by the office will appear here.</li>
+              <% } %>
+            </ul>
+            <a class="btn btn-light" href="/documents">
+              <% if (documentCount > documents.length) { %>
+              View all <%= documentCount %> documents
+              <% } else { %>
+              Open society documents
+              <% } %>
+              <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-arrow-right"></use></svg>
+            </a>
+          </div>
+        </article>
+
+        <article class="feature-card feature-card--form">
+          <div class="feature-visual feature-visual--form" aria-hidden="true">
+            <div class="mock-form">
+              <div class="mock-form-top">
+                <span class="mock-form-photo"><svg class="icon"><use href="/icons.svg#i-user"></use></svg></span>
+                <span class="mock-form-lines">
+                  <span class="mock-line mock-line--strong"></span>
+                  <span class="mock-line mock-line--short"></span>
+                </span>
+                <span class="mock-form-step">Membership form</span>
+              </div>
+              <div class="mock-field-grid">
+                <span class="mock-field"><i></i></span>
+                <span class="mock-field"><i></i></span>
+              </div>
+              <div class="mock-family">
+                <div class="mock-family-head"><span>Family details</span><span>+ Add</span></div>
+                <div class="mock-family-row">
+                  <span class="avatar avatar--xs avatar--tone-1">AS</span>
+                  <span class="mock-line"></span>
+                  <span class="mock-pill mock-pill--warm">Spouse</span>
+                </div>
+                <div class="mock-family-row">
+                  <span class="avatar avatar--xs avatar--tone-3">AS</span>
+                  <span class="mock-line"></span>
+                  <span class="mock-pill mock-pill--warm">Son</span>
+                </div>
+              </div>
+              <div class="mock-save"><svg class="icon icon--sm"><use href="/icons.svg#i-check"></use></svg> Saved to the society register</div>
+            </div>
+            <span class="feature-badge feature-badge--bottom"><svg class="icon icon--sm"><use href="/icons.svg#i-edit"></use></svg> Update anytime</span>
+          </div>
+          <div class="feature-body">
+            <p class="feature-number">02 <span>·</span> Membership &amp; updates</p>
+            <h3>Your details, always up to date.</h3>
+            <p>The paper membership form, reimagined. Keep your photo, family members and vehicles current in one guided form — whenever something changes.</p>
+            <ul class="feature-list">
+              <li><svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-check"></use></svg> Family &amp; vehicle rows, made simple</li>
+              <li><svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-check"></use></svg> Photos for every family member</li>
+              <li><svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-check"></use></svg> Self-service updates via a personal link</li>
+            </ul>
+            <a class="btn btn-primary" href="/update">
+              Update your details
+              <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-arrow-right"></use></svg>
+            </a>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- CTA -->
+  <section class="section cta-section">
+    <div class="container">
+      <div class="cta-band">
+        <span class="cta-orbit cta-orbit--one" aria-hidden="true"></span>
+        <span class="cta-orbit cta-orbit--two" aria-hidden="true"></span>
+        <svg class="cta-leaf" aria-hidden="true"><use href="/icons.svg#i-leaf"></use></svg>
+        <div class="cta-copy">
+          <p class="eyebrow eyebrow--light">Stay connected</p>
+          <h2>Your society,<br>always within reach.</h2>
+          <p>Keep your household details current and find official documents whenever you need them.</p>
+        </div>
+        <div class="cta-actions">
+          <a class="btn btn-gold btn-lg" href="/update">
+            Update your details
+            <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-arrow-right"></use></svg>
+          </a>
+          <a class="btn btn-outline-light btn-lg" href="/documents">View society documents</a>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<%- include('partials/footer') %>
+<%- include('partials/foot') %>

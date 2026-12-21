@@ -1,0 +1,532 @@
+<%- include('../partials/head') %>
+<%- include('../partials/header', { activeNav: mode === 'update' ? 'update' : 'members' }) %>
+
+<%
+  const showExistingPhoto = Boolean(form.existingPhoto && !form.removePhoto);
+  const templateFamily = { id: null, name: '', relation: '', dob: '', bloodGroup: '', occupation: '', mobile: '', existingPhoto: null, removePhoto: false };
+  const templateVehicle = { id: null, type: '4W', model: '', number: '' };
+%>
+
+<main id="main">
+  <section class="form-hero">
+    <span class="form-hero-glow" aria-hidden="true"></span>
+    <svg class="page-hero-watermark" aria-hidden="true"><use href="/icons.svg#i-file-text"></use></svg>
+    <div class="container">
+      <nav class="breadcrumbs breadcrumbs--light" aria-label="Breadcrumb">
+        <ol>
+          <li><a href="/">Home</a></li>
+          <% if (mode === 'create') { %>
+          <li><a href="/members">Member directory</a></li>
+          <li aria-current="page">Add a household</li>
+          <% } else if (mode === 'edit') { %>
+          <li><a href="/members">Member directory</a></li>
+          <li><a href="/members/<%= existing.id %>"><%= existing.name %></a></li>
+          <li aria-current="page">Edit details</li>
+          <% } else { %>
+          <li aria-current="page">Update your details</li>
+          <% } %>
+        </ol>
+      </nav>
+
+      <div class="form-hero-inner">
+        <div class="form-hero-copy">
+          <p class="eyebrow eyebrow--light"><%= copy.kicker %></p>
+          <h1><%= copy.title %></h1>
+          <p><%= copy.lead %></p>
+          <% if (mode !== 'create') { %>
+          <p class="form-hero-context">
+            <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-home"></use></svg>
+            Flat <%= existing.flat_no %> · <%= existing.name %>
+          </p>
+          <% } %>
+        </div>
+
+        <% if (mode === 'update') { %>
+        <div class="form-hero-badge">
+          <span class="form-hero-badge-icon" aria-hidden="true"><svg class="icon"><use href="/icons.svg#i-link"></use></svg></span>
+          <span><strong>Personal update link</strong><small>Please don’t forward this page.</small></span>
+        </div>
+        <% } else if (mode === 'edit') { %>
+        <div class="form-hero-badge">
+          <span class="form-hero-badge-icon" aria-hidden="true"><svg class="icon"><use href="/icons.svg#i-edit"></use></svg></span>
+          <span><strong>Editing an existing record</strong><small>Changes go live as soon as you save.</small></span>
+        </div>
+        <% } else { %>
+        <div class="form-hero-badge">
+          <span class="form-hero-badge-icon" aria-hidden="true"><svg class="icon"><use href="/icons.svg#i-sparkles"></use></svg></span>
+          <span><strong>Takes about 3 minutes</strong><small>Most details are optional.</small></span>
+        </div>
+        <% } %>
+      </div>
+    </div>
+  </section>
+
+  <section class="form-body">
+    <div class="container">
+      <div class="form-layout">
+        <div class="form-main">
+          <% if (errorList.length > 0) { %>
+          <div class="alert alert--error" role="alert" tabindex="-1" data-error-summary>
+            <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-alert-circle"></use></svg>
+            <div>
+              <strong>Please check <%= errorList.length === 1 ? 'one detail' : `${errorList.length} details` %> before saving.</strong>
+              <ul class="error-list">
+                <% errorList.forEach((message) => { %>
+                <li><%= message %></li>
+                <% }) %>
+              </ul>
+              <% if (hadUploads) { %>
+              <p class="error-note">Photos you selected weren’t saved. Please re-attach them after fixing the details above.</p>
+              <% } %>
+            </div>
+          </div>
+          <% } %>
+
+          <form
+            class="member-form"
+            id="member-form"
+            method="post"
+            action="<%= action %>"
+            enctype="multipart/form-data"
+            data-member-form
+            data-mode="<%= mode %>"
+            data-max-family="<%= maxFamily %>"
+            data-max-vehicles="<%= maxVehicles %>"
+            data-max-image-mb="<%= maxImageMb %>"
+          >
+            <!-- 01 · Household & photo -->
+            <section class="form-section" id="household" aria-labelledby="household-title">
+              <header class="form-section-head">
+                <span class="form-section-number" aria-hidden="true">01</span>
+                <div>
+                  <h2 id="household-title">Household &amp; photo</h2>
+                  <p>Start with the flat number, whether it’s self-occupied, and a recent photo of the primary member.</p>
+                </div>
+              </header>
+
+              <div class="form-section-body household-grid">
+                <div class="household-fields">
+                  <div class="field<%= errors.flatNo ? ' has-error' : '' %>">
+                    <label class="field-label" for="flatNo">Flat number <span class="req" aria-hidden="true">*</span></label>
+                    <input
+                      id="flatNo"
+                      name="flatNo"
+                      type="text"
+                      value="<%= form.flatNo %>"
+                      placeholder="e.g. A-101"
+                      maxlength="20"
+                      autocomplete="off"
+                      autocapitalize="characters"
+                      pattern="[A-Za-z0-9][A-Za-z0-9\/ \-]*"
+                      title="Use letters, numbers, hyphens or slashes (for example, A-101)."
+                      required
+                      aria-describedby="flatNo-hint<%= errors.flatNo ? ' flatNo-error' : '' %>"
+                      <%- errors.flatNo ? 'aria-invalid="true"' : '' %>
+                    >
+                    <p class="field-hint" id="flatNo-hint">Exactly as it appears on your door — for example, A-101 or B-204.</p>
+                    <% if (errors.flatNo) { %><p class="field-error" id="flatNo-error"><%= errors.flatNo %></p><% } %>
+                  </div>
+
+                  <fieldset class="field field--fieldset<%= errors.selfOccupied ? ' has-error' : '' %>" aria-describedby="<%= errors.selfOccupied ? 'selfOccupied-error' : 'selfOccupied-hint' %>">
+                    <legend class="field-label">Is the flat self-occupied? <span class="req" aria-hidden="true">*</span></legend>
+                    <div class="segmented">
+                      <label class="segment">
+                        <input type="radio" name="selfOccupied" value="1"<%= form.selfOccupied === '1' ? ' checked' : '' %> required>
+                        <span class="segment-face">
+                          <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-check"></use></svg>
+                          Yes, we live here
+                        </span>
+                      </label>
+                      <label class="segment">
+                        <input type="radio" name="selfOccupied" value="0"<%= form.selfOccupied === '0' ? ' checked' : '' %>>
+                        <span class="segment-face">
+                          <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-key"></use></svg>
+                          No, it’s rented out
+                        </span>
+                      </label>
+                    </div>
+                    <p class="field-hint" id="selfOccupied-hint">Choose “No” if the flat is let out and you are the registered member.</p>
+                    <% if (errors.selfOccupied) { %><p class="field-error" id="selfOccupied-error"><%= errors.selfOccupied %></p><% } %>
+                  </fieldset>
+                </div>
+
+                <div class="photo-field">
+                  <span class="field-label" id="photo-label">Member photo <span class="optional">Optional</span></span>
+                  <div class="photo-uploader photo-uploader--lg" data-photo-uploader>
+                    <div class="photo-preview photo-preview--lg" data-photo-preview>
+                      <img
+                        data-photo-image
+                        alt=""
+                        src="<%= form.existingPhoto ? photoUrl(form.existingPhoto) : '' %>"
+                        <%- showExistingPhoto ? '' : 'hidden' %>
+                      >
+                      <span class="photo-placeholder" data-photo-placeholder<%- showExistingPhoto ? ' hidden' : '' %>>
+                        <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-user"></use></svg>
+                        <span data-photo-empty-text>Add a photo</span>
+                      </span>
+                    </div>
+
+                    <div class="photo-controls">
+                      <label class="btn btn-soft btn-sm photo-pick">
+                        <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-upload"></use></svg>
+                        <span data-photo-button-text><%= form.existingPhoto ? 'Replace photo' : 'Choose photo' %></span>
+                        <input
+                          class="sr-only"
+                          id="photo"
+                          name="photo"
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp"
+                          data-photo-input
+                          aria-labelledby="photo-label"
+                          aria-describedby="photo-hint"
+                        >
+                      </label>
+                      <p class="field-hint" id="photo-hint">JPG, PNG or WebP · up to <%= maxImageMb %> MB</p>
+                      <p class="photo-filename" data-photo-filename><%= showExistingPhoto ? 'Current photo on file' : 'No photo selected' %></p>
+
+                      <% if (form.existingPhoto) { %>
+                      <label class="checkbox checkbox--danger checkbox--small">
+                        <input type="checkbox" name="removePhoto" value="1" data-remove-photo<%= form.removePhoto ? ' checked' : '' %>>
+                        <span>Remove current photo</span>
+                      </label>
+                      <% } %>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <!-- 02 · Owner details -->
+            <section class="form-section" id="owner" aria-labelledby="owner-title">
+              <header class="form-section-head">
+                <span class="form-section-number" aria-hidden="true">02</span>
+                <div>
+                  <h2 id="owner-title">Owner / primary member details</h2>
+                  <p>The person the society register is addressed to. We’ll only use these details for society communication.</p>
+                </div>
+              </header>
+
+              <div class="form-section-body">
+                <div class="field-grid">
+                  <div class="field field--full<%= errors.name ? ' has-error' : '' %>">
+                    <label class="field-label" for="name">Full name <span class="req" aria-hidden="true">*</span></label>
+                    <input
+                      id="name"
+                      name="name"
+                      type="text"
+                      value="<%= form.name %>"
+                      placeholder="e.g. Rajesh Sharma"
+                      maxlength="100"
+                      autocomplete="name"
+                      required
+                      <%- errors.name ? 'aria-invalid="true" aria-describedby="name-error"' : '' %>
+                    >
+                    <% if (errors.name) { %><p class="field-error" id="name-error"><%= errors.name %></p><% } %>
+                  </div>
+
+                  <div class="field<%= errors.mobile ? ' has-error' : '' %>">
+                    <label class="field-label" for="mobile">Mobile number <span class="req" aria-hidden="true">*</span></label>
+                    <input
+                      id="mobile"
+                      name="mobile"
+                      type="tel"
+                      value="<%= form.mobile %>"
+                      placeholder="e.g. 98220 12345"
+                      maxlength="18"
+                      inputmode="tel"
+                      autocomplete="tel"
+                      required
+                      aria-describedby="mobile-hint<%= errors.mobile ? ' mobile-error' : '' %>"
+                      <%- errors.mobile ? 'aria-invalid="true"' : '' %>
+                    >
+                    <p class="field-hint" id="mobile-hint">10-digit Indian mobile number. +91 and spaces are fine.</p>
+                    <% if (errors.mobile) { %><p class="field-error" id="mobile-error"><%= errors.mobile %></p><% } %>
+                  </div>
+
+                  <div class="field<%= errors.whatsapp ? ' has-error' : '' %>">
+                    <label class="field-label" for="whatsapp">WhatsApp number <span class="optional">Optional</span></label>
+                    <input
+                      id="whatsapp"
+                      name="whatsapp"
+                      type="tel"
+                      value="<%= form.whatsapp %>"
+                      placeholder="If different from mobile"
+                      maxlength="18"
+                      inputmode="tel"
+                      autocomplete="tel"
+                      aria-describedby="<%= errors.whatsapp ? 'whatsapp-error' : 'whatsapp-hint' %>"
+                      <%- errors.whatsapp ? 'aria-invalid="true"' : '' %>
+                    >
+                    <% if (errors.whatsapp) { %>
+                    <p class="field-error" id="whatsapp-error"><%= errors.whatsapp %></p>
+                    <% } else { %>
+                    <p class="field-hint" id="whatsapp-hint">Leave blank if you don’t use WhatsApp.</p>
+                    <% } %>
+                  </div>
+
+                  <div class="field<%= errors.email ? ' has-error' : '' %>">
+                    <label class="field-label" for="email">Email address <span class="optional">Optional</span></label>
+                    <input
+                      id="email"
+                      name="email"
+                      type="email"
+                      value="<%= form.email %>"
+                      placeholder="name@example.com"
+                      maxlength="254"
+                      autocomplete="email"
+                      inputmode="email"
+                      <%- errors.email ? 'aria-invalid="true" aria-describedby="email-error"' : '' %>
+                    >
+                    <% if (errors.email) { %><p class="field-error" id="email-error"><%= errors.email %></p><% } %>
+                  </div>
+
+                  <div class="field<%= errors.occupation ? ' has-error' : '' %>">
+                    <label class="field-label" for="occupation">Occupation <span class="optional">Optional</span></label>
+                    <input
+                      id="occupation"
+                      name="occupation"
+                      type="text"
+                      value="<%= form.occupation %>"
+                      placeholder="e.g. Senior Civil Engineer"
+                      maxlength="100"
+                      autocomplete="organization-title"
+                      <%- errors.occupation ? 'aria-invalid="true" aria-describedby="occupation-error"' : '' %>
+                    >
+                    <% if (errors.occupation) { %><p class="field-error" id="occupation-error"><%= errors.occupation %></p><% } %>
+                  </div>
+
+                  <div class="field<%= errors.dob ? ' has-error' : '' %>">
+                    <label class="field-label" for="dob">Date of birth <span class="optional">Optional</span></label>
+                    <input
+                      id="dob"
+                      name="dob"
+                      type="date"
+                      value="<%= form.dob %>"
+                      autocomplete="bday"
+                      <%- errors.dob ? 'aria-invalid="true" aria-describedby="dob-error"' : '' %>
+                    >
+                    <% if (errors.dob) { %><p class="field-error" id="dob-error"><%= errors.dob %></p><% } %>
+                  </div>
+
+                  <div class="field<%= errors.bloodGroup ? ' has-error' : '' %>">
+                    <label class="field-label" for="bloodGroup">Blood group <span class="optional">Optional</span></label>
+                    <span class="select-wrap">
+                      <select id="bloodGroup" name="bloodGroup"<%- errors.bloodGroup ? ' aria-invalid="true" aria-describedby="bloodGroup-error"' : '' %>>
+                        <option value="">Select blood group</option>
+                        <% bloodGroups.forEach((group) => { %>
+                        <option value="<%= group %>"<%= form.bloodGroup === group ? ' selected' : '' %>><%= group %></option>
+                        <% }) %>
+                      </select>
+                      <svg class="icon icon--sm select-chevron" aria-hidden="true"><use href="/icons.svg#i-chevron-down"></use></svg>
+                    </span>
+                    <% if (errors.bloodGroup) { %><p class="field-error" id="bloodGroup-error"><%= errors.bloodGroup %></p><% } %>
+                  </div>
+
+                  <div class="field field--full<%= errors.careOf ? ' has-error' : '' %>">
+                    <label class="field-label" for="careOf">C/O address <span class="optional">Optional</span></label>
+                    <input
+                      id="careOf"
+                      name="careOf"
+                      type="text"
+                      value="<%= form.careOf %>"
+                      placeholder="e.g. Late Shri Ramesh Sharma, or the flat owner’s name"
+                      maxlength="150"
+                      autocomplete="off"
+                      <%- errors.careOf ? 'aria-invalid="true" aria-describedby="careOf-error"' : '' %>
+                    >
+                    <% if (errors.careOf) { %><p class="field-error" id="careOf-error"><%= errors.careOf %></p><% } %>
+                  </div>
+
+                  <div class="field field--full<%= errors.address ? ' has-error' : '' %>">
+                    <label class="field-label" for="address">Residential address <span class="optional">Optional</span></label>
+                    <textarea
+                      id="address"
+                      name="address"
+                      rows="3"
+                      maxlength="300"
+                      placeholder="e.g. A-101, Yamuna Krupa CHS, Sector 20, Airoli, Navi Mumbai 400708"
+                      autocomplete="street-address"
+                      <%- errors.address ? 'aria-invalid="true" aria-describedby="address-error"' : '' %>
+                    ><%= form.address %></textarea>
+                    <% if (errors.address) { %><p class="field-error" id="address-error"><%= errors.address %></p><% } %>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <!-- 03 · Family details -->
+            <section class="form-section" id="family" aria-labelledby="family-title">
+              <header class="form-section-head form-section-head--split">
+                <div class="form-section-head-group">
+                  <span class="form-section-number" aria-hidden="true">03</span>
+                  <div>
+                    <h2 id="family-title">Family details</h2>
+                    <p>Add your spouse, children or parents living in the same household.</p>
+                  </div>
+                </div>
+                <span class="count-badge" aria-live="polite">
+                  <span data-family-count><%= form.family.length %></span> of <%= maxFamily %>
+                </span>
+              </header>
+
+              <div class="form-section-body">
+                <% if (errors.family) { %>
+                <div class="alert alert--error alert--inline" role="alert">
+                  <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-alert-circle"></use></svg>
+                  <div><strong><%= errors.family %></strong></div>
+                </div>
+                <% } %>
+
+                <div class="repeat-list" data-family-list>
+                  <% form.family.forEach((row, index) => { %>
+                  <%- include('../partials/family-row', { row, rowIndex: index }) %>
+                  <% }) %>
+                </div>
+
+                <div class="repeat-empty" data-family-empty<%= form.family.length > 0 ? ' hidden' : '' %>>
+                  <span class="repeat-empty-icon" aria-hidden="true"><svg class="icon"><use href="/icons.svg#i-users"></use></svg></span>
+                  <div>
+                    <h3>No family members added</h3>
+                    <p>If you live alone, you can skip this section. Otherwise, add the people who share your home.</p>
+                  </div>
+                </div>
+
+                <div class="repeat-footer">
+                  <button class="btn btn-soft add-row-btn" type="button" data-add-family>
+                    <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-plus"></use></svg>
+                    Add family member
+                  </button>
+                  <p class="repeat-note" data-family-limit-note>Blank rows are ignored. Up to <%= maxFamily %> people can be added.</p>
+                </div>
+              </div>
+            </section>
+
+            <!-- 04 · Vehicle details -->
+            <section class="form-section" id="vehicles" aria-labelledby="vehicles-title">
+              <header class="form-section-head form-section-head--split">
+                <div class="form-section-head-group">
+                  <span class="form-section-number" aria-hidden="true">04</span>
+                  <div>
+                    <h2 id="vehicles-title">Vehicle details</h2>
+                    <p>Two-wheelers and cars parked in the society, for parking and security records.</p>
+                  </div>
+                </div>
+                <span class="count-badge" aria-live="polite">
+                  <span data-vehicle-count><%= form.vehicles.length %></span> of <%= maxVehicles %>
+                </span>
+              </header>
+
+              <div class="form-section-body">
+                <% if (errors.vehicles) { %>
+                <div class="alert alert--error alert--inline" role="alert">
+                  <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-alert-circle"></use></svg>
+                  <div><strong><%= errors.vehicles %></strong></div>
+                </div>
+                <% } %>
+
+                <div class="vehicle-head" aria-hidden="true">
+                  <span>No.</span>
+                  <span>Type</span>
+                  <span>Model</span>
+                  <span>Registration number</span>
+                  <span></span>
+                </div>
+
+                <div class="vehicle-rows" data-vehicle-list>
+                  <% form.vehicles.forEach((row, index) => { %>
+                  <%- include('../partials/vehicle-row', { row, rowIndex: index }) %>
+                  <% }) %>
+                </div>
+
+                <div class="repeat-empty repeat-empty--compact" data-vehicle-empty<%= form.vehicles.length > 0 ? ' hidden' : '' %>>
+                  <span class="repeat-empty-icon repeat-empty-icon--gold" aria-hidden="true"><svg class="icon"><use href="/icons.svg#i-car"></use></svg></span>
+                  <div>
+                    <h3>No vehicles added</h3>
+                    <p>No car or two-wheeler? Skip this section. Otherwise, add each vehicle with its registration number.</p>
+                  </div>
+                </div>
+
+                <div class="repeat-footer">
+                  <button class="btn btn-soft add-row-btn" type="button" data-add-vehicle>
+                    <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-plus"></use></svg>
+                    Add vehicle
+                  </button>
+                  <p class="repeat-note" data-vehicle-limit-note>Up to <%= maxVehicles %> vehicles can be added.</p>
+                </div>
+              </div>
+            </section>
+
+            <div class="form-actions">
+              <a class="btn btn-ghost" href="<%= cancelUrl %>">Cancel</a>
+              <button class="btn btn-primary btn-lg" type="submit">
+                <span data-submit-label><%= copy.submitLabel %></span>
+                <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-arrow-right"></use></svg>
+              </button>
+            </div>
+            <p class="form-required-note"><span class="req" aria-hidden="true">*</span> Required fields. Photos are optional, and you can update everything again later.</p>
+          </form>
+        </div>
+
+        <aside class="form-aside" aria-label="Form help">
+          <div class="aside-card aside-card--dark">
+            <span class="aside-icon" aria-hidden="true"><svg class="icon"><use href="/icons.svg#i-id-card"></use></svg></span>
+            <h2><%= mode === 'update' ? 'Your household record' : mode === 'edit' ? 'Editing this household' : 'Your membership form' %></h2>
+            <p>
+              <% if (mode === 'update') { %>
+              You’re updating Flat <%= existing.flat_no %>. Take a moment to check each section — changes go live as soon as you save.
+              <% } else if (mode === 'edit') { %>
+              You’re editing Flat <%= existing.flat_no %>. Blank optional fields are fine; family and vehicle rows can be added or removed.
+              <% } else { %>
+              Four short sections, one save. Everything goes straight into the society’s member register.
+              <% } %>
+            </p>
+            <nav class="form-progress" aria-label="Form sections">
+              <a href="#household"><span>01</span> Household &amp; photo</a>
+              <a href="#owner"><span>02</span> Owner details</a>
+              <a href="#family"><span>03</span> Family details</a>
+              <a href="#vehicles"><span>04</span> Vehicle details</a>
+            </nav>
+          </div>
+
+          <div class="aside-card">
+            <h2>Helpful to have handy</h2>
+            <ul class="aside-list">
+              <li><svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-check"></use></svg> Your flat number and occupancy status</li>
+              <li><svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-check"></use></svg> A recent photo of the primary member</li>
+              <li><svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-check"></use></svg> Family dates of birth and blood groups</li>
+              <li><svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-check"></use></svg> Vehicle models and registration numbers</li>
+            </ul>
+          </div>
+
+          <div class="aside-help">
+            <span class="aside-help-icon" aria-hidden="true"><svg class="icon icon--sm"><use href="/icons.svg#<%= society.phone ? 'i-phone' : 'i-mail' %>"></use></svg></span>
+            <h2>Need a hand?</h2>
+            <% if (society.phone) { %>
+            <p>Call the society office on <a href="<%= society.phoneHref %>"><%= society.phone %></a> or visit during office hours.</p>
+            <% } else { %>
+            <p>Email the society office at <a href="mailto:<%= society.email %>"><%= society.email %></a> or visit during office hours.</p>
+            <% } %>
+            <p class="aside-help-small"><%= society.officeHours %></p>
+          </div>
+        </aside>
+      </div>
+    </div>
+  </section>
+</main>
+
+<datalist id="relation-options">
+  <% relations.forEach((relation) => { %>
+  <option value="<%= relation %>"></option>
+  <% }) %>
+</datalist>
+
+<template id="family-row-template">
+  <%- include('../partials/family-row', { row: templateFamily, rowIndex: '__INDEX__' }) %>
+</template>
+
+<template id="vehicle-row-template">
+  <%- include('../partials/vehicle-row', { row: templateVehicle, rowIndex: '__INDEX__' }) %>
+</template>
+
+<%- include('../partials/footer') %>
+<%- include('../partials/foot', { pageScript: '/js/form.js' }) %>

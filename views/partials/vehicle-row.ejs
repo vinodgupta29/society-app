@@ -1,0 +1,60 @@
+<%
+  const rowErrors = {
+    type: errors[`vehicles.${rowIndex}.type`],
+    model: errors[`vehicles.${rowIndex}.model`],
+    number: errors[`vehicles.${rowIndex}.number`],
+  };
+  const position = typeof rowIndex === 'number' ? rowIndex + 1 : rowIndex;
+  const currentType = vehicleTypes.includes(row.type) ? row.type : '4W';
+%>
+<div class="vehicle-row" data-vehicle-row>
+  <span class="vehicle-row-number" data-row-position><%= position %></span>
+  <input type="hidden" name="vehicleId[]" value="<%= row.id || '' %>">
+
+  <label class="field<%= rowErrors.type ? ' has-error' : '' %>">
+    <span class="field-label">Type <span class="req" aria-hidden="true">*</span></span>
+    <span class="select-wrap">
+      <select name="vehicleType[]"<%- rowErrors.type ? ' aria-invalid="true"' : '' %>>
+        <% vehicleTypes.forEach((type) => { %>
+        <option value="<%= type %>"<%= currentType === type ? ' selected' : '' %>><%= type === '4W' ? '4W · Car' : '2W · Two-wheeler' %></option>
+        <% }) %>
+      </select>
+      <svg class="icon icon--sm select-chevron" aria-hidden="true"><use href="/icons.svg#i-chevron-down"></use></svg>
+    </span>
+    <% if (rowErrors.type) { %><span class="field-error"><%= rowErrors.type %></span><% } %>
+  </label>
+
+  <label class="field<%= rowErrors.model ? ' has-error' : '' %>">
+    <span class="field-label">Model <span class="optional">Optional</span></span>
+    <input
+      type="text"
+      name="vehicleModel[]"
+      value="<%= row.model %>"
+      placeholder="e.g. Hyundai Creta"
+      maxlength="80"
+      autocomplete="off"
+      <%- rowErrors.model ? 'aria-invalid="true"' : '' %>
+    >
+    <% if (rowErrors.model) { %><span class="field-error"><%= rowErrors.model %></span><% } %>
+  </label>
+
+  <label class="field<%= rowErrors.number ? ' has-error' : '' %>">
+    <span class="field-label">Registration number <span class="req" aria-hidden="true">*</span></span>
+    <input
+      type="text"
+      name="vehicleNumber[]"
+      value="<%= row.number %>"
+      placeholder="e.g. MH12 AB 4821"
+      maxlength="20"
+      autocomplete="off"
+      class="input-uppercase"
+      <%- rowErrors.number ? 'aria-invalid="true"' : '' %>
+    >
+    <% if (rowErrors.number) { %><span class="field-error"><%= rowErrors.number %></span><% } %>
+  </label>
+
+  <button class="icon-btn icon-btn--danger vehicle-remove" type="button" data-remove-vehicle aria-label="Remove vehicle <%= position %>">
+    <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-trash"></use></svg>
+    <span class="sr-only">Remove vehicle</span>
+  </button>
+</div>

@@ -1,0 +1,337 @@
+<%- include('../partials/head') %>
+<%- include('../partials/header', { activeNav: 'parking' }) %>
+
+<main id="main">
+  <section class="page-hero page-hero--parking">
+    <span class="page-hero-glow" aria-hidden="true"></span>
+    <svg class="page-hero-watermark" aria-hidden="true"><use href="/icons.svg#i-car"></use></svg>
+    <div class="container">
+      <nav class="breadcrumbs breadcrumbs--light" aria-label="Breadcrumb">
+        <ol>
+          <li><a href="/">Home</a></li>
+          <li aria-current="page">Parking &amp; non-occupancy report</li>
+        </ol>
+      </nav>
+
+      <div class="page-hero-grid">
+        <div class="page-hero-copy">
+          <p class="eyebrow eyebrow--light">Admin report</p>
+          <h1>Parking details &amp;<br>non-occupancy.</h1>
+          <p>View two-wheeler, four-wheeler and non-occupancy counts for every flat. Click <strong>(i)</strong> to inspect vehicle numbers, update them directly into the society register, or download the CSV report.</p>
+        </div>
+
+        <aside class="page-hero-aside">
+          <span class="page-hero-aside-icon" aria-hidden="true">
+            <svg class="icon"><use href="/icons.svg#i-download"></use></svg>
+          </span>
+          <div class="page-hero-aside-text">
+            <strong>Export full report</strong>
+            <span>Includes Flat, 2W, 4W, non-occupancy and vehicle numbers in CSV columns.</span>
+          </div>
+          <a class="btn btn-gold btn-sm" href="<%= exportUrl %>">
+            <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-download"></use></svg>
+            Download CSV
+          </a>
+        </aside>
+      </div>
+    </div>
+  </section>
+
+  <section class="parking-body" aria-label="Parking and non-occupancy report">
+    <div class="container">
+      <% if (notice) { %>
+      <div class="alert alert--success" role="status">
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-check-circle"></use></svg>
+        <div>
+          <strong>Saved.</strong>
+          <p><%= notice %></p>
+        </div>
+      </div>
+      <% } %>
+      <% if (errorMessage) { %>
+      <div class="alert alert--error" role="alert">
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-alert-circle"></use></svg>
+        <div>
+          <strong>Could not update vehicle.</strong>
+          <p><%= errorMessage %></p>
+        </div>
+      </div>
+      <% } %>
+
+      <div class="parking-stats" aria-label="Parking summary">
+        <div class="stat">
+          <span class="stat-icon stat-icon--green"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-home"></use></svg></span>
+          <span class="stat-body">
+            <span class="stat-number"><%= report.summary.totalFlats %></span>
+            <span class="stat-label">Flats shown</span>
+          </span>
+        </div>
+        <div class="stat">
+          <span class="stat-icon stat-icon--gold"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-bike"></use></svg></span>
+          <span class="stat-body">
+            <span class="stat-number"><%= report.summary.total2W %></span>
+            <span class="stat-label">Two-wheelers (2W)</span>
+          </span>
+        </div>
+        <div class="stat">
+          <span class="stat-icon stat-icon--clay"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-car"></use></svg></span>
+          <span class="stat-body">
+            <span class="stat-number"><%= report.summary.total4W %></span>
+            <span class="stat-label">Four-wheelers (4W)</span>
+          </span>
+        </div>
+        <div class="stat">
+          <span class="stat-icon stat-icon--sage"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-key"></use></svg></span>
+          <span class="stat-body">
+            <span class="stat-number"><%= report.summary.nonOccupancyCount %></span>
+            <span class="stat-label">Non-occupancy flats</span>
+          </span>
+        </div>
+      </div>
+
+      <div class="filter-panel parking-filter-panel">
+        <form class="parking-filter-form" method="get" action="/admin/parking" role="search">
+          <div class="filter-field filter-field--search">
+            <label for="parking-q">Filter by flat, owner or vehicle number</label>
+            <div class="input-with-icon">
+              <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-search"></use></svg>
+              <input
+                id="parking-q"
+                type="search"
+                name="q"
+                value="<%= filters.q %>"
+                placeholder="e.g. a101, Sharma or MH12"
+                maxlength="80"
+                autocomplete="off"
+              >
+            </div>
+          </div>
+
+          <label class="parking-toggle-check">
+            <input type="checkbox" name="nonOccupancy" value="1"<%= filters.nonOccupancyOnly ? ' checked' : '' %> data-auto-submit>
+            <span>Non-occupancy only</span>
+          </label>
+
+          <div class="filter-actions">
+            <button class="btn btn-primary" type="submit">
+              <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-search"></use></svg>
+              Apply
+            </button>
+            <% if (filters.q || filters.nonOccupancyOnly) { %>
+            <a class="filter-clear" href="/admin/parking">Clear</a>
+            <% } %>
+            <a class="btn btn-ghost" href="<%= exportUrl %>">
+              <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-download"></use></svg>
+              Download report
+            </a>
+          </div>
+        </form>
+      </div>
+
+      <% if (report.rows.length > 0) { %>
+      <div class="parking-table-card">
+        <div class="parking-table-wrap">
+          <table class="parking-table">
+            <thead>
+              <tr>
+                <th scope="col">Flat</th>
+                <th scope="col" class="col-num">2W</th>
+                <th scope="col" class="col-num">4W</th>
+                <th scope="col">Non-occupancy</th>
+                <th scope="col" class="col-info">Info</th>
+                <th scope="col" class="col-actions">Update</th>
+              </tr>
+            </thead>
+            <tbody>
+              <% report.rows.forEach((row) => { %>
+              <tr class="parking-row" data-parking-row="<%= row.id %>">
+                <td data-label="Flat">
+                  <div class="parking-flat-cell">
+                    <a class="flat-pill" href="/members/<%= row.id %>"><%= row.flat_no %></a>
+                    <span class="parking-owner-name"><%= row.name %></span>
+                  </div>
+                </td>
+                <td data-label="2W" class="col-num">
+                  <span class="parking-count<%= row.two_wheeler_count > 0 ? ' is-nonzero' : '' %>"><%= row.two_wheeler_count %></span>
+                </td>
+                <td data-label="4W" class="col-num">
+                  <span class="parking-count<%= row.four_wheeler_count > 0 ? ' is-nonzero' : '' %>"><%= row.four_wheeler_count %></span>
+                </td>
+                <td data-label="Non-occupancy">
+                  <span class="status-pill <%= row.non_occupancy ? 'status-pill--rented' : 'status-pill--self' %>">
+                    <span class="status-dot" aria-hidden="true"></span>
+                    <%= row.non_occupancy ? 'Yes' : 'No' %>
+                  </span>
+                </td>
+                <td data-label="Info" class="col-info">
+                  <div class="info-tooltip-wrap" data-info-tooltip>
+                    <button
+                      class="info-icon-btn"
+                      type="button"
+                      aria-expanded="false"
+                      aria-controls="vehicle-tip-<%= row.id %>"
+                      aria-label="Show vehicle numbers for flat <%= row.flat_no %>"
+                      data-info-trigger
+                    >
+                      <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-info"></use></svg>
+                    </button>
+                    <div class="info-tooltip" id="vehicle-tip-<%= row.id %>" role="dialog" aria-label="Vehicles for <%= row.flat_no %>" hidden data-info-panel>
+                      <div class="info-tooltip-head">
+                        <strong>Flat <%= row.flat_no %> vehicles</strong>
+                        <button class="info-tooltip-close" type="button" aria-label="Close vehicle info" data-info-close>
+                          <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-x"></use></svg>
+                        </button>
+                      </div>
+                      <% if (row.vehicles.length > 0) { %>
+                      <ul class="info-tooltip-list">
+                        <% row.vehicles.forEach((vehicle) => { %>
+                        <li>
+                          <span class="vehicle-type-code"><%= vehicle.type %></span>
+                          <span class="info-tooltip-plate"><%= vehicle.number %></span>
+                          <% if (vehicle.model) { %>
+                          <span class="info-tooltip-model"><%= vehicle.model %></span>
+                          <% } %>
+                        </li>
+                        <% }) %>
+                      </ul>
+                      <% } else { %>
+                      <p class="info-tooltip-empty">No vehicles recorded for this flat.</p>
+                      <% } %>
+                    </div>
+                  </div>
+                </td>
+                <td data-label="Update" class="col-actions">
+                  <button
+                    class="btn btn-soft btn-sm"
+                    type="button"
+                    aria-expanded="false"
+                    aria-controls="edit-vehicles-<%= row.id %>"
+                    data-edit-toggle="edit-vehicles-<%= row.id %>"
+                  >
+                    <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-edit"></use></svg>
+                    <span>Edit vehicles</span>
+                  </button>
+                </td>
+              </tr>
+              <tr class="parking-edit-row" id="edit-vehicles-<%= row.id %>" hidden>
+                <td colspan="6">
+                  <div class="parking-edit-panel">
+                    <div class="parking-edit-head">
+                      <div>
+                        <p class="panel-kicker">Update main record</p>
+                        <h3>Flat <%= row.flat_no %> — <%= row.name %></h3>
+                      </div>
+                      <button class="btn btn-ghost btn-sm" type="button" data-edit-close="edit-vehicles-<%= row.id %>">
+                        <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-x"></use></svg>
+                        Close
+                      </button>
+                    </div>
+
+                    <% if (row.vehicles.length > 0) { %>
+                    <div class="parking-edit-list">
+                      <% row.vehicles.forEach((vehicle) => { %>
+                      <div class="parking-vehicle-editor">
+                        <form class="parking-vehicle-form" method="post" action="/admin/parking/vehicles/<%= vehicle.id %>">
+                          <input type="hidden" name="returnQ" value="<%= filters.q %>">
+                          <input type="hidden" name="returnNonOccupancy" value="<%= filters.nonOccupancyOnly ? '1' : '' %>">
+
+                          <div class="field">
+                            <label class="field-label" for="v-type-<%= vehicle.id %>">Type</label>
+                            <select id="v-type-<%= vehicle.id %>" name="type">
+                              <option value="2W"<%= vehicle.type === '2W' ? ' selected' : '' %>>2W</option>
+                              <option value="4W"<%= vehicle.type === '4W' ? ' selected' : '' %>>4W</option>
+                            </select>
+                          </div>
+
+                          <div class="field">
+                            <label class="field-label" for="v-num-<%= vehicle.id %>">Vehicle number</label>
+                            <input
+                              id="v-num-<%= vehicle.id %>"
+                              name="number"
+                              type="text"
+                              value="<%= vehicle.number %>"
+                              maxlength="20"
+                              required
+                            >
+                          </div>
+
+                          <div class="field">
+                            <label class="field-label" for="v-model-<%= vehicle.id %>">Model (optional)</label>
+                            <input
+                              id="v-model-<%= vehicle.id %>"
+                              name="model"
+                              type="text"
+                              value="<%= vehicle.model || '' %>"
+                              maxlength="80"
+                              placeholder="e.g. Honda Activa"
+                            >
+                          </div>
+
+                          <button class="btn btn-primary btn-sm" type="submit">Save</button>
+                        </form>
+                        <form class="parking-vehicle-delete" method="post" action="/admin/parking/vehicles/<%= vehicle.id %>/delete">
+                          <input type="hidden" name="returnQ" value="<%= filters.q %>">
+                          <input type="hidden" name="returnNonOccupancy" value="<%= filters.nonOccupancyOnly ? '1' : '' %>">
+                          <button class="btn btn-ghost btn-sm parking-delete-btn" type="submit" aria-label="Remove vehicle <%= vehicle.number %>" title="Remove vehicle">
+                            <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-trash"></use></svg>
+                          </button>
+                        </form>
+                      </div>
+                      <% }) %>
+                    </div>
+                    <% } else { %>
+                    <p class="parking-edit-empty">No vehicles are currently saved for this flat. Add one below.</p>
+                    <% } %>
+
+                    <form class="parking-add-form" method="post" action="/admin/parking/members/<%= row.id %>/vehicles">
+                      <input type="hidden" name="returnQ" value="<%= filters.q %>">
+                      <input type="hidden" name="returnNonOccupancy" value="<%= filters.nonOccupancyOnly ? '1' : '' %>">
+                      <p class="parking-add-label">Add a vehicle for <%= row.flat_no %></p>
+                      <div class="parking-add-grid">
+                        <div class="field">
+                          <label class="field-label" for="add-type-<%= row.id %>">Type</label>
+                          <select id="add-type-<%= row.id %>" name="type">
+                            <option value="2W">2W</option>
+                            <option value="4W" selected>4W</option>
+                          </select>
+                        </div>
+                        <div class="field">
+                          <label class="field-label" for="add-num-<%= row.id %>">Vehicle number</label>
+                          <input id="add-num-<%= row.id %>" name="number" type="text" maxlength="20" placeholder="e.g. MH43 AB 1234" required>
+                        </div>
+                        <div class="field">
+                          <label class="field-label" for="add-model-<%= row.id %>">Model (optional)</label>
+                          <input id="add-model-<%= row.id %>" name="model" type="text" maxlength="80" placeholder="e.g. Tata Nexon">
+                        </div>
+                        <button class="btn btn-soft btn-sm" type="submit">
+                          <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-plus"></use></svg>
+                          Add vehicle
+                        </button>
+                      </div>
+                    </form>
+                  </div>
+                </td>
+              </tr>
+              <% }) %>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <% } else { %>
+      <div class="empty-state">
+        <span class="empty-state-icon" aria-hidden="true">
+          <svg class="icon"><use href="/icons.svg#i-car"></use></svg>
+        </span>
+        <h3>No flats match your filter</h3>
+        <p>Clear the search or non-occupancy filter to view all registered flats.</p>
+        <div class="empty-state-actions">
+          <a class="btn btn-primary" href="/admin/parking">Clear filters</a>
+        </div>
+      </div>
+      <% } %>
+    </div>
+  </section>
+</main>
+
+<%- include('../partials/footer') %>
+<%- include('../partials/foot') %>

@@ -1,0 +1,131 @@
+<%- include('partials/head') %>
+<%- include('partials/header', { activeNav: 'update' }) %>
+
+<main id="main">
+  <section class="page-hero page-hero--update">
+    <span class="page-hero-glow" aria-hidden="true"></span>
+    <svg class="page-hero-watermark" aria-hidden="true"><use href="/icons.svg#i-pen-line"></use></svg>
+    <div class="container">
+      <nav class="breadcrumbs breadcrumbs--light" aria-label="Breadcrumb">
+        <ol>
+          <li><a href="/">Home</a></li>
+          <li aria-current="page">Update your details</li>
+        </ol>
+      </nav>
+
+      <div class="page-hero-copy page-hero-copy--narrow">
+        <p class="eyebrow eyebrow--light">Self-service update</p>
+        <h1>Update your details</h1>
+        <p>Changed your number, added a family member or bought a new car? Open your pre-filled membership form and keep your household record current.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="lookup-body">
+    <div class="container">
+      <div class="lookup-card">
+        <div class="lookup-form-col">
+          <p class="panel-kicker">Step 1 of 2</p>
+          <h2>Find your household</h2>
+          <p class="lookup-lead">Enter the flat number and the mobile number registered with the society office. We’ll take you straight to your pre-filled form.</p>
+
+          <% if (lookupError) { %>
+          <div class="alert alert--error alert--inline" role="alert">
+            <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-alert-circle"></use></svg>
+            <div>
+              <strong>We couldn’t find that household.</strong>
+              <p><%= lookupError %></p>
+            </div>
+          </div>
+          <% } %>
+
+          <form class="lookup-form" method="post" action="/update/lookup" data-lookup-form>
+            <div class="field">
+              <label class="field-label" for="lookup-flatNo">Flat number <span class="req" aria-hidden="true">*</span></label>
+              <input
+                id="lookup-flatNo"
+                name="flatNo"
+                type="text"
+                value="<%= lookup.flatNo %>"
+                placeholder="e.g. A-101"
+                maxlength="20"
+                autocomplete="off"
+                autocapitalize="characters"
+                required
+                aria-describedby="lookup-flatNo-hint"
+              >
+              <p class="field-hint" id="lookup-flatNo-hint">For example, A-101 or D-402.</p>
+            </div>
+
+            <div class="field">
+              <label class="field-label" for="lookup-mobile">Registered mobile number <span class="req" aria-hidden="true">*</span></label>
+              <input
+                id="lookup-mobile"
+                name="mobile"
+                type="tel"
+                value="<%= lookup.mobile %>"
+                placeholder="e.g. 98220 12345"
+                maxlength="18"
+                inputmode="tel"
+                autocomplete="tel"
+                required
+                aria-describedby="lookup-mobile-hint"
+              >
+              <p class="field-hint" id="lookup-mobile-hint">Use the primary member’s mobile number saved in the society register.</p>
+            </div>
+
+            <button class="btn btn-primary btn-lg" type="submit">
+              Find my household
+              <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-arrow-right"></use></svg>
+            </button>
+          </form>
+
+          <p class="lookup-alt">
+            Not on the register yet?
+            <a class="text-link" href="/members/new">Fill in a new membership form <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-arrow-right"></use></svg></a>
+          </p>
+        </div>
+
+        <aside class="lookup-aside">
+          <span class="lookup-aside-icon" aria-hidden="true"><svg class="icon"><use href="/icons.svg#i-shield"></use></svg></span>
+          <h2>Your record, in your hands.</h2>
+          <p>You don’t need to visit the office or chase paper forms. Updating your household takes just a couple of minutes.</p>
+
+          <ol class="lookup-steps">
+            <li>
+              <span>1</span>
+              <div><strong>Confirm it’s you</strong><p>Match your flat number with the mobile number on the register.</p></div>
+            </li>
+            <li>
+              <span>2</span>
+              <div><strong>Check your pre-filled form</strong><p>Your existing details are already filled in — just change what’s new.</p></div>
+            </li>
+            <li>
+              <span>3</span>
+              <div><strong>Save and you’re done</strong><p>The directory updates the moment you save.</p></div>
+            </li>
+          </ol>
+
+          <div class="lookup-note">
+            <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-info"></use></svg>
+            <% if (society.phone) { %>
+            <p>Mobile number changed? Call the society office on <a href="<%= society.phoneHref %>"><%= society.phone %></a> to have it updated first.</p>
+            <% } else { %>
+            <p>Mobile number changed? Email the society office at <a href="mailto:<%= society.email %>"><%= society.email %></a> to have it updated first.</p>
+            <% } %>
+          </div>
+        </aside>
+      </div>
+
+      <p class="lookup-back">
+        <a class="text-link text-link--muted" href="/members">
+          <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-chevron-left"></use></svg>
+          Back to the member directory
+        </a>
+      </p>
+    </div>
+  </section>
+</main>
+
+<%- include('partials/footer') %>
+<%- include('partials/foot') %>

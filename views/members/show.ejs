@@ -1,0 +1,387 @@
+<%- include('../partials/head') %>
+<%- include('../partials/header', { activeNav: 'members' }) %>
+
+<main id="main">
+  <section class="profile-hero">
+    <span class="profile-hero-glow profile-hero-glow--one" aria-hidden="true"></span>
+    <span class="profile-hero-glow profile-hero-glow--two" aria-hidden="true"></span>
+    <div class="container">
+      <nav class="breadcrumbs breadcrumbs--light" aria-label="Breadcrumb">
+        <ol>
+          <li><a href="/">Home</a></li>
+          <li><a href="/members">Member directory</a></li>
+          <li aria-current="page"><%= member.name %></li>
+        </ol>
+      </nav>
+
+      <div class="profile-hero-inner">
+        <div class="profile-identity">
+          <span class="avatar avatar--xl avatar--ring avatar--tone-<%= toneFor(member.id) %>">
+            <% if (member.photo) { %>
+            <img src="<%= photoUrl(member.photo) %>" alt="Photo of <%= member.name %>">
+            <% } else { %>
+            <span aria-hidden="true"><%= initials(member.name) %></span>
+            <% } %>
+          </span>
+
+          <div class="profile-identity-text">
+            <div class="profile-tags">
+              <span class="flat-pill flat-pill--light">Flat <%= member.flat_no %></span>
+              <span class="status-pill <%= member.self_occupied ? 'status-pill--self-dark' : 'status-pill--rented-dark' %>">
+                <span class="status-dot" aria-hidden="true"></span>
+                <%= occupancyLabel(member.self_occupied) %>
+              </span>
+            </div>
+            <h1><%= member.name %></h1>
+            <p class="profile-role"><%= member.occupation || 'Household member' %></p>
+            <div class="profile-quick">
+              <a href="<%= phoneHref(member.mobile) %>">
+                <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-phone"></use></svg>
+                <%= formatPhone(member.mobile) %>
+              </a>
+              <% if (member.email) { %>
+              <a href="mailto:<%= member.email %>">
+                <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-mail"></use></svg>
+                <%= member.email %>
+              </a>
+              <% } %>
+            </div>
+          </div>
+        </div>
+
+        <div class="profile-hero-actions">
+          <% if (isAdmin) { %>
+          <a class="btn btn-gold" href="/members/<%= member.id %>/edit">
+            <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-edit"></use></svg>
+            Edit details
+          </a>
+          <% } %>
+          <a class="btn btn-outline-light" href="#update-panel">
+            <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-link"></use></svg>
+            Share or update
+          </a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="profile-body">
+    <div class="container">
+      <% if (created) { %>
+      <div class="alert alert--success" role="status">
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-check-circle"></use></svg>
+        <div>
+          <strong>Household added successfully.</strong>
+          <p>The membership record is saved and already visible in the directory. Copy the update link below to share it with the family.</p>
+        </div>
+      </div>
+      <% } %>
+      <% if (updated) { %>
+      <div class="alert alert--success" role="status">
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-check-circle"></use></svg>
+        <div>
+          <strong>Details updated.</strong>
+          <p>The member directory now reflects the latest information for this household.</p>
+        </div>
+      </div>
+      <% } %>
+
+      <div class="profile-layout">
+        <div class="profile-main">
+          <!-- Owner details -->
+          <section class="panel" aria-labelledby="owner-title">
+            <header class="panel-head">
+              <span class="panel-icon" aria-hidden="true"><svg class="icon"><use href="/icons.svg#i-id-card"></use></svg></span>
+              <div>
+                <p class="panel-kicker">Section 01</p>
+                <h2 id="owner-title">Owner / primary member details</h2>
+              </div>
+            </header>
+
+            <dl class="detail-grid">
+              <div class="detail-item">
+                <dt>Full name</dt>
+                <dd><%= member.name %></dd>
+              </div>
+              <div class="detail-item">
+                <dt>Flat number</dt>
+                <dd><span class="flat-pill"><%= member.flat_no %></span></dd>
+              </div>
+              <div class="detail-item">
+                <dt>Occupation</dt>
+                <dd><%= member.occupation || 'Not provided' %></dd>
+              </div>
+              <div class="detail-item">
+                <dt>Self occupied</dt>
+                <dd><%= member.self_occupied ? 'Yes' : 'No — rented home' %></dd>
+              </div>
+              <div class="detail-item">
+                <dt>Mobile number</dt>
+                <dd>
+                  <a class="detail-link" href="<%= phoneHref(member.mobile) %>">
+                    <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-phone"></use></svg>
+                    <%= formatPhone(member.mobile) %>
+                  </a>
+                </dd>
+              </div>
+              <div class="detail-item">
+                <dt>WhatsApp number</dt>
+                <dd>
+                  <% if (member.whatsapp) { %>
+                  <a class="detail-link" href="<%= whatsappHref(member.whatsapp) %>" target="_blank" rel="noopener noreferrer">
+                    <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-message-circle"></use></svg>
+                    <%= formatPhone(member.whatsapp) %>
+                  </a>
+                  <% } else { %>
+                  <span class="muted">Not provided</span>
+                  <% } %>
+                </dd>
+              </div>
+              <div class="detail-item">
+                <dt>Email address</dt>
+                <dd>
+                  <% if (member.email) { %>
+                  <a class="detail-link" href="mailto:<%= member.email %>"><%= member.email %></a>
+                  <% } else { %>
+                  <span class="muted">Not provided</span>
+                  <% } %>
+                </dd>
+              </div>
+              <div class="detail-item">
+                <dt>Date of birth</dt>
+                <dd>
+                  <% if (member.dob) { %>
+                  <%= formatDate(member.dob) %>
+                  <% const ownerAge = ageFromDob(member.dob); %>
+                  <% if (ownerAge !== null) { %><span class="detail-sub">· <%= ownerAge %> years</span><% } %>
+                  <% } else { %>
+                  <span class="muted">Not provided</span>
+                  <% } %>
+                </dd>
+              </div>
+              <div class="detail-item">
+                <dt>Blood group</dt>
+                <dd>
+                  <% if (member.blood_group) { %>
+                  <span class="blood-badge"><svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-droplet"></use></svg><%= member.blood_group %></span>
+                  <% } else { %>
+                  <span class="muted">Not provided</span>
+                  <% } %>
+                </dd>
+              </div>
+              <div class="detail-item">
+                <dt>C/O address</dt>
+                <dd><%= member.care_of || 'Not provided' %></dd>
+              </div>
+              <div class="detail-item detail-item--wide">
+                <dt>Residential address</dt>
+                <dd class="detail-address"><%= member.address || 'Not provided' %></dd>
+              </div>
+            </dl>
+          </section>
+
+          <!-- Family details -->
+          <section class="panel" id="family" aria-labelledby="family-title">
+            <header class="panel-head panel-head--split">
+              <div class="panel-head-group">
+                <span class="panel-icon panel-icon--clay" aria-hidden="true"><svg class="icon"><use href="/icons.svg#i-users"></use></svg></span>
+                <div>
+                  <p class="panel-kicker">Section 02</p>
+                  <h2 id="family-title">Family details</h2>
+                </div>
+              </div>
+              <span class="count-badge"><%= pluralize(member.family.length, 'family member', 'family members') %></span>
+            </header>
+
+            <% if (member.family.length > 0) { %>
+            <div class="family-list">
+              <% member.family.forEach((relative, index) => { %>
+              <article class="family-card">
+                <span class="avatar avatar--md avatar--tone-<%= toneFor(`${relative.id}-${relative.name}`) %>">
+                  <% if (relative.photo) { %>
+                  <img src="<%= photoUrl(relative.photo) %>" alt="Photo of <%= relative.name %>">
+                  <% } else { %>
+                  <span aria-hidden="true"><%= initials(relative.name) %></span>
+                  <% } %>
+                </span>
+
+                <div class="family-card-body">
+                  <div class="family-card-head">
+                    <h3><%= relative.name %></h3>
+                    <span class="relation-pill"><%= relative.relation %></span>
+                  </div>
+
+                  <dl class="family-meta">
+                    <div>
+                      <dt>Date of birth</dt>
+                      <dd>
+                        <% if (relative.dob) { %>
+                        <%= formatDate(relative.dob) %>
+                        <% const relativeAge = ageFromDob(relative.dob); %>
+                        <% if (relativeAge !== null) { %><span class="detail-sub">· <%= relativeAge %> yrs</span><% } %>
+                        <% } else { %>
+                        <span class="muted">Not provided</span>
+                        <% } %>
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>Blood group</dt>
+                      <dd>
+                        <% if (relative.blood_group) { %>
+                        <span class="blood-badge blood-badge--sm"><svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-droplet"></use></svg><%= relative.blood_group %></span>
+                        <% } else { %>
+                        <span class="muted">Not provided</span>
+                        <% } %>
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>Occupation</dt>
+                      <dd><%= relative.occupation || '—' %></dd>
+                    </div>
+                    <div>
+                      <dt>Mobile</dt>
+                      <dd>
+                        <% if (relative.mobile) { %>
+                        <a class="detail-link" href="<%= phoneHref(relative.mobile) %>"><%= formatPhone(relative.mobile) %></a>
+                        <% } else { %>
+                        <span class="muted">—</span>
+                        <% } %>
+                      </dd>
+                    </div>
+                  </dl>
+                </div>
+              </article>
+              <% }) %>
+            </div>
+            <% } else { %>
+            <div class="inline-empty">
+              <span class="inline-empty-icon" aria-hidden="true"><svg class="icon"><use href="/icons.svg#i-users"></use></svg></span>
+              <div>
+                <h3>No family members added yet</h3>
+                <p>Spouse, children or parents living in this household can be added from the membership form.</p>
+              </div>
+              <% if (isAdmin) { %>
+              <a class="btn btn-soft btn-sm" href="/members/<%= member.id %>/edit">Add family</a>
+              <% } %>
+            </div>
+            <% } %>
+          </section>
+
+          <!-- Vehicle details -->
+          <section class="panel" id="vehicles" aria-labelledby="vehicles-title">
+            <header class="panel-head panel-head--split">
+              <div class="panel-head-group">
+                <span class="panel-icon panel-icon--gold" aria-hidden="true"><svg class="icon"><use href="/icons.svg#i-car"></use></svg></span>
+                <div>
+                  <p class="panel-kicker">Section 03</p>
+                  <h2 id="vehicles-title">Vehicle details</h2>
+                </div>
+              </div>
+              <span class="count-badge"><%= pluralize(member.vehicles.length, 'vehicle') %></span>
+            </header>
+
+            <% if (member.vehicles.length > 0) { %>
+            <div class="vehicle-grid">
+              <% member.vehicles.forEach((vehicle) => { %>
+              <article class="vehicle-card">
+                <span class="vehicle-icon" aria-hidden="true">
+                  <svg class="icon"><use href="/icons.svg#<%= vehicle.type === '2W' ? 'i-bike' : 'i-car' %>"></use></svg>
+                </span>
+                <div class="vehicle-body">
+                  <p class="vehicle-type">
+                    <%= vehicle.type === '2W' ? 'Two-wheeler' : 'Four-wheeler' %>
+                    <span class="vehicle-type-code"><%= vehicle.type %></span>
+                  </p>
+                  <h3><%= vehicle.model || 'Model not recorded' %></h3>
+                  <span class="plate"><%= vehicle.number %></span>
+                </div>
+              </article>
+              <% }) %>
+            </div>
+            <% } else { %>
+            <div class="inline-empty">
+              <span class="inline-empty-icon inline-empty-icon--gold" aria-hidden="true"><svg class="icon"><use href="/icons.svg#i-car"></use></svg></span>
+              <div>
+                <h3>No vehicles on record</h3>
+                <p>Parking stickers and society records stay accurate when two-wheelers and cars are listed here.</p>
+              </div>
+              <% if (isAdmin) { %>
+              <a class="btn btn-soft btn-sm" href="/members/<%= member.id %>/edit">Add vehicle</a>
+              <% } %>
+            </div>
+            <% } %>
+          </section>
+        </div>
+
+        <aside class="profile-side">
+          <section class="panel update-panel" id="update-panel" aria-labelledby="update-title">
+            <span class="update-panel-icon" aria-hidden="true"><svg class="icon"><use href="/icons.svg#i-link"></use></svg></span>
+            <h2 id="update-title">Share or update this record</h2>
+            <p>Send this household their personal link — it opens their pre-filled membership form directly, or use it to make a correction yourself.</p>
+
+            <label class="field-label" for="update-link">Personal update link</label>
+            <div class="copy-field">
+              <input id="update-link" type="text" readonly value="<%= updatePath %>" data-update-link>
+              <button class="btn btn-primary btn-sm" type="button" data-copy-update-link>
+                <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-copy"></use></svg>
+                <span data-copy-text>Copy</span>
+              </button>
+            </div>
+
+            <a class="btn btn-ghost btn-block" href="<%= updatePath %>" target="_blank" rel="noopener">
+              Open update form
+              <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-arrow-up-right"></use></svg>
+            </a>
+
+            <p class="update-note">
+              <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-shield"></use></svg>
+              <span>Anyone with this link can edit the household’s details, so share it only with the family.</span>
+            </p>
+          </section>
+
+          <section class="panel mini-panel" aria-labelledby="glance-mini-title">
+            <h2 id="glance-mini-title">At a glance</h2>
+            <dl class="mini-list">
+              <div>
+                <dt>People in household</dt>
+                <dd><%= 1 + member.family.length %></dd>
+              </div>
+              <div>
+                <dt>Family members</dt>
+                <dd><%= member.family.length %></dd>
+              </div>
+              <div>
+                <dt>Vehicles</dt>
+                <dd><%= member.vehicles.length %></dd>
+              </div>
+              <div>
+                <dt>On the register since</dt>
+                <dd><%= formatDate(member.created_at) %></dd>
+              </div>
+              <div>
+                <dt>Last updated</dt>
+                <dd><%= formatDate(member.updated_at) %></dd>
+              </div>
+            </dl>
+            <a class="text-link mini-panel-link" href="/members">
+              <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-chevron-left"></use></svg>
+              Back to all households
+            </a>
+          </section>
+
+          <div class="side-help">
+            <span class="side-help-icon" aria-hidden="true"><svg class="icon icon--sm"><use href="/icons.svg#<%= society.phone ? 'i-phone' : 'i-mail' %>"></use></svg></span>
+            <% if (society.phone) { %>
+            <p>Spotted something that needs the office’s help? Call <a href="<%= society.phoneHref %>"><%= society.phone %></a>.</p>
+            <% } else { %>
+            <p>Spotted something that needs the office’s help? Email <a href="mailto:<%= society.email %>"><%= society.email %></a>.</p>
+            <% } %>
+          </div>
+        </aside>
+      </div>
+    </div>
+  </section>
+</main>
+
+<%- include('../partials/footer') %>
+<%- include('../partials/foot') %>

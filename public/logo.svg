@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" role="img" aria-label="Yamuna Krupa CHS emblem">
+  <defs>
+    <path id="sealTop" d="M 16.7 58 A 43.3 43.3 0 0 1 103.3 58" fill="none"/>
+  </defs>
+
+  <!-- Maroon seal with gold rings -->
+  <circle cx="60" cy="58" r="55" fill="#6f1a1f"/>
+  <circle cx="60" cy="58" r="54" fill="none" stroke="#c9a24b" stroke-width="2"/>
+  <circle cx="60" cy="58" r="50.2" fill="none" stroke="#c9a24b" stroke-width="0.8" opacity="0.55"/>
+
+  <!-- Society name around the top -->
+  <text fill="#f3e2bd" font-family="Georgia, 'Times New Roman', serif" font-size="8.6" font-weight="700" letter-spacing="0.6" text-anchor="middle">
+    <textPath href="#sealTop" startOffset="50%">YAMUNA KRUPA SOCIETY</textPath>
+  </text>
+  <circle cx="25.5" cy="86" r="1.8" fill="#c9a24b"/>
+  <circle cx="94.5" cy="86" r="1.8" fill="#c9a24b"/>
+
+  <!-- Inner cream field -->
+  <circle cx="60" cy="58" r="35.5" fill="#fbf4e6" stroke="#c9a24b" stroke-width="1.3"/>
+  <circle cx="60" cy="58" r="32.5" fill="none" stroke="#d8c7ac" stroke-width="0.6"/>
+
+  <!-- Home roof and floor -->
+  <path d="M 31 60 L 60 37 L 89 60" fill="none" stroke="#6f1a1f" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="60" cy="35.5" r="1.9" fill="#c9a24b"/>
+  <path d="M 38 81 H 82" fill="none" stroke="#6f1a1f" stroke-width="2.4" stroke-linecap="round"/>
+
+  <!-- Family: two adults and a child -->
+  <circle cx="48.5" cy="58.5" r="3.7" fill="#6f1a1f"/>
+  <path d="M 41.5 80 C 41.5 71 44.5 65.5 48.5 65.5 C 52.5 65.5 55.5 71 55.5 80 Z" fill="#6f1a1f"/>
+
+  <circle cx="71.5" cy="58.5" r="3.7" fill="#6f1a1f"/>
+  <path d="M 64.5 80 C 64.5 71 67.5 65.5 71.5 65.5 C 75.5 65.5 78.5 71 78.5 80 Z" fill="#6f1a1f"/>
+
+  <circle cx="60" cy="64" r="3.1" fill="#c9a24b" stroke="#93691c" stroke-width="0.7"/>
+  <path d="M 55 80 C 55 73 57.2 69.8 60 69.8 C 62.8 69.8 65 73 65 80 Z" fill="#c9a24b"/>
+
+  <!-- Motto ribbon -->
+  <rect x="15" y="95" width="90" height="15" rx="7.5" fill="#6f1a1f" stroke="#c9a24b" stroke-width="1.4"/>
+  <text x="60" y="105.5" fill="#f9efd9" font-family="'Nirmala UI', Mangal, 'Noto Sans Devanagari', sans-serif" font-size="7.4" font-weight="700" letter-spacing="0.2" text-anchor="middle">शक्ति • एकता • शांति</text>
+</svg>

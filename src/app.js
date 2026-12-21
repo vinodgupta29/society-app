@@ -1,0 +1,931 @@
+const fs = require('node:fs');
+const path = require('node:path');
+const express = require('express');
+const helmet = require('helmet');
+const { getConfig } = require('./config');
+const { initDatabase } = require('./db');
+const { MemberService, DuplicateFlatError, buildParkingCsv } = require('./member-service');
+const { DocumentService, ALLOWED_DOCUMENT_MIME_TYPES } = require('./document-service');
+const { AuthService, parseCookies, isSafeRedirectPath } = require('./auth-service');
+const {
+  parseMultipart,
+  parseUploads,
+  writeUpload,
+  removeStoredFile,
+  MAX_IMAGE_BYTES,
+} = require('./uploads');
+const {
+  parseFormBody,
+  formFromMember,
+  emptyForm,
+  validateMemberForm,
+} = require('./validation');
+const {
+  BLOOD_GROUPS,
+  VEHICLE_TYPES,
+  RELATION_SUGGESTIONS,
+  MAX_FAMILY,
+  MAX_VEHICLES,
+} = require('./constants');
+const { oneLine } = require('./normalize');
+const helpers = require('./view-helpers');
+const { buildQuery, paginationItems } = helpers;
+
+const FORM_COPY = {
+  create: {
+    title: 'Add a household',
+    kicker: 'Membership form',
+    lead: 'A few details about your household helps the society keep its records accurate and its neighbours connected.',
+    submitLabel: 'Save membership details',
+  },
+  edit: {
+    title: 'Edit membership details',
+    kicker: 'Membership form',
+    lead: 'Update the household record. Changes appear in the member directory as soon as you save.',
+    submitLabel: 'Save changes',
+  },
+  update: {
+    title: 'Update your household details',
+    kicker: 'Self-service update',
+    lead: 'Keep your contact, family and vehicle details current. Everything you change here is saved to the society register.',
+    submitLabel: 'Save my details',
+  },
+};
+
+function contentDisposition(type, filename) {
+  const raw = String(filename || 'document')
+    .replace(/[\r\n]/g, ' ')
+    .trim() || 'document';
+  const fallback = raw.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '_');
+  const encoded = encodeURIComponent(raw).replace(/['()*]/g, (char) =>
+    `%${char.charCodeAt(0).toString(16).toUpperCase()}`,
+  );
+  return `${type}; filename="${fallback}"; filename*=UTF-8''${encoded}`;
+}
+
+function setSessionCookie(res, config, token) {
+  const maxAge = Math.floor(config.auth.sessionTtlMs / 1000);
+  const parts = [
+    `${config.auth.cookieName}=${encodeURIComponent(token)}`,
+    'Path=/',
+    'HttpOnly',
+    'SameSite=Lax',
+    `Max-Age=${maxAge}`,
+  ];
+  if (config.isProduction) parts.push('Secure');
+  res.setHeader('Set-Cookie', parts.join('; '));
+}
+
+function clearSessionCookie(res, config) {
+  const parts = [
+    `${config.auth.cookieName}=`,
+    'Path=/',
+    'HttpOnly',
+    'SameSite=Lax',
+    'Max-Age=0',
+  ];
+  if (config.isProduction) parts.push('Secure');
+  res.setHeader('Set-Cookie', parts.join('; '));
+}
+
+function createApp(overrides = {}) {
+  const config = getConfig(overrides);
+  const db = initDatabase(config);
+  const service = new MemberService(db);
+  const documents = new DocumentService(db, { documentDir: config.documentDir });
+  const auth = new AuthService(db, { sessionTtlMs: config.auth.sessionTtlMs });
+  const app = express();
+
+  auth.seedDefaultUsers(config.auth);
+
+  if (config.seedDemo) {
+    try {
+      documents.seedIfEmpty();
+    } catch (error) {
+      console.error('Could not seed sample documents:', error.message);
+    }
+  }
+
+  const viewsDir = path.join(config.rootDir, 'views');
+  const publicDir = path.join(config.rootDir, 'public');
+
+  app.disable('x-powered-by');
+  app.set('view engine', 'ejs');
+  app.set('views', viewsDir);
+
+  app.use(
+    helmet({
+      contentSecurityPolicy: {
+        directives: {
+          defaultSrc: ["'self'"],
+          baseUri: ["'self'"],
+          fontSrc: ["'self'", 'data:'],
+          formAction: ["'self'"],
+          frameAncestors: ["'none'"],
+          imgSrc: ["'self'", 'data:', 'blob:'],
+          objectSrc: ["'none'"],
+          scriptSrc: ["'self'"],
+          scriptSrcAttr: ["'none'"],
+          styleSrc: ["'self'", "'unsafe-inline'"],
+          upgradeInsecureRequests: null,
+        },
+      },
+      crossOriginEmbedderPolicy: false,
+    }),
+  );
+
+  // Populate template locals before anything that can fail (body parsers, route
+  // handlers), so even early errors can render the shared error page.
+  function attachLocals(req, res) {
+    // Views rely on these helpers for formatting and safe URL building.
+    Object.assign(res.locals, helpers);
+    res.locals.society = config.society;
+    res.locals.bloodGroups = BLOOD_GROUPS;
+    res.locals.vehicleTypes = VEHICLE_TYPES;
+    res.locals.relations = RELATION_SUGGESTIONS;
+    res.locals.maxFamily = MAX_FAMILY;
+    res.locals.maxVehicles = MAX_VEHICLES;
+    res.locals.maxImageMb = Math.round(MAX_IMAGE_BYTES / (1024 * 1024));
+    res.locals.currentYear = new Date().getFullYear();
+    res.locals.activeNav = '';
+    res.locals.bodyClass = '';
+    const [pathname, search = ''] = req.originalUrl.split('?');
+    res.locals.query = Object.fromEntries(new URLSearchParams(search));
+    res.locals.currentPath = pathname;
+    res.locals.currentUser = req.user || null;
+    res.locals.isAuthenticated = Boolean(req.user);
+    res.locals.isAdmin = Boolean(req.user && req.user.role === 'admin');
+    res.locals.isResident = Boolean(req.user && req.user.role === 'resident');
+  }
+
+  app.use((req, res, next) => {
+    const cookies = parseCookies(req.headers.cookie || '');
+    req.sessionToken = cookies[config.auth.cookieName] || null;
+    req.user = req.sessionToken ? auth.getSessionUser(req.sessionToken) : null;
+    attachLocals(req, res);
+    next();
+  });
+
+  function requireAuth(req, res, next) {
+    if (req.user) return next();
+    const nextUrl = isSafeRedirectPath(req.originalUrl) ? req.originalUrl : '/';
+    return res.redirect(303, `/login?next=${encodeURIComponent(nextUrl)}`);
+  }
+
+  function requireAdmin(req, res, next) {
+    if (!req.user) {
+      const nextUrl = isSafeRedirectPath(req.originalUrl) ? req.originalUrl : '/admin/parking';
+      return res.redirect(303, `/login?next=${encodeURIComponent(nextUrl)}`);
+    }
+    if (req.user.role !== 'admin') {
+      return res.status(403).render('errors/error', {
+        pageTitle: 'Admin access required',
+        metaDescription: 'This section is restricted to society administrators.',
+        activeNav: '',
+        bodyClass: 'page-error',
+        statusCode: 403,
+        message:
+          'This page is available only to society administrators. Please sign in with an admin account if you need access.',
+      });
+    }
+    return next();
+  }
+
+  app.use(express.urlencoded({ extended: false, limit: '100kb' }));
+  app.use(express.json({ limit: '100kb' }));
+
+  app.use(
+    express.static(publicDir, {
+      index: false,
+      maxAge: config.isProduction ? '7d' : 0,
+    }),
+  );
+  app.use(
+    '/uploads',
+    express.static(config.uploadDir, {
+      index: false,
+      dotfiles: 'deny',
+      fallthrough: true,
+      maxAge: config.isProduction ? '30d' : 0,
+      setHeaders(res) {
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.setHeader('Content-Disposition', 'inline');
+      },
+    }),
+  );
+
+  // Member update, admin, and login pages carry personal or session details.
+  // Keep them out of search engines and shared caches.
+  app.use((req, res, next) => {
+    if (
+      req.path === '/update' ||
+      req.path.startsWith('/update/') ||
+      req.path === '/login' ||
+      req.path.startsWith('/admin/')
+    ) {
+      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    }
+    next();
+  });
+
+  app.get('/healthz', (req, res) => {
+    res.json({ ok: true });
+  });
+
+  // ---------------------------------------------------------------------------
+  // Authentication (single login entry for Admin & Resident)
+  // ---------------------------------------------------------------------------
+  app.get('/login', (req, res) => {
+    const rawNext = req.query.next;
+    const nextUrl = isSafeRedirectPath(rawNext) ? String(rawNext) : '';
+
+    if (req.user) {
+      const dest = nextUrl || (req.user.role === 'admin' ? '/admin/parking' : '/members');
+      return res.redirect(303, dest);
+    }
+
+    return res.render('login', {
+      pageTitle: 'Sign in',
+      metaDescription: `Sign in to ${config.society.name} as a resident or society administrator.`,
+      activeNav: 'login',
+      bodyClass: 'page-login',
+      nextUrl,
+      username: '',
+      error: null,
+      showDemoHint: !config.isProduction,
+      demoAdminUser: config.auth.adminUsername,
+      demoAdminPass: config.auth.adminPassword,
+      demoResidentUser: config.auth.residentUsername,
+      demoResidentPass: config.auth.residentPassword,
+    });
+  });
+
+  app.post('/login', (req, res) => {
+    const username = oneLine(req.body?.username || '');
+    const password = String(req.body?.password || '');
+    const rawNext = req.body?.next || '';
+    const nextUrl = isSafeRedirectPath(rawNext) ? String(rawNext) : '';
+
+    const user = auth.authenticate(username, password);
+    if (!user) {
+      return res.status(401).render('login', {
+        pageTitle: 'Sign in',
+        metaDescription: `Sign in to ${config.society.name} as a resident or society administrator.`,
+        activeNav: 'login',
+        bodyClass: 'page-login',
+        nextUrl,
+        username,
+        error: 'Invalid username or password. Please try again.',
+        showDemoHint: !config.isProduction,
+        demoAdminUser: config.auth.adminUsername,
+        demoAdminPass: config.auth.adminPassword,
+        demoResidentUser: config.auth.residentUsername,
+        demoResidentPass: config.auth.residentPassword,
+      });
+    }
+
+    if (req.sessionToken) auth.destroySession(req.sessionToken);
+    const { token } = auth.createSession(user.id);
+    setSessionCookie(res, config, token);
+
+    const dest = nextUrl || (user.role === 'admin' ? '/admin/parking' : '/members');
+    return res.redirect(303, dest);
+  });
+
+  app.post('/logout', (req, res) => {
+    if (req.sessionToken) auth.destroySession(req.sessionToken);
+    clearSessionCookie(res, config);
+    return res.redirect(303, '/');
+  });
+
+  app.get('/', (req, res) => {
+    const stats = service.getStats();
+    const allDocuments = documents.listPublished();
+    res.render('home', {
+      pageTitle: 'A closer-knit community, beautifully organised',
+      metaDescription: `The digital home of ${config.society.name} — society documents, office details and household updates in Sector 20, Airoli.`,
+      activeNav: 'home',
+      bodyClass: 'page-home',
+      stats,
+      documents: allDocuments.slice(0, 3),
+      documentCount: allDocuments.length,
+    });
+  });
+
+  // ---------------------------------------------------------------------------
+  // Society documents (read-only; published from the backend)
+  // ---------------------------------------------------------------------------
+  app.get('/documents', (req, res) => {
+    res.render('documents/index', {
+      pageTitle: 'Society Documents',
+      metaDescription: `View and download official documents published by ${config.society.name}, Sector 20, Airoli.`,
+      activeNav: 'documents',
+      bodyClass: 'page-documents',
+      documents: documents.listPublished(),
+    });
+  });
+
+  function serveDocument(req, res, next, disposition) {
+    if (!/^\d+$/.test(req.params.id)) return next();
+    const doc = documents.getPublished(req.params.id);
+    if (!doc) return next();
+
+    const filePath = documents.filePath(doc);
+    if (!filePath || !fs.existsSync(filePath)) return next();
+
+    const mimeType = ALLOWED_DOCUMENT_MIME_TYPES.has(doc.mime_type)
+      ? doc.mime_type
+      : 'application/octet-stream';
+
+    res.setHeader('Content-Type', mimeType);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Disposition', contentDisposition(disposition, doc.original_name));
+    res.setHeader('Cache-Control', 'public, max-age=300');
+
+    res.sendFile(filePath, (error) => {
+      if (!error) return;
+      if (res.headersSent) {
+        res.destroy?.();
+        return;
+      }
+      if (error.code === 'ENOENT') return next();
+      return next(error);
+    });
+  }
+
+  app.get('/documents/:id/view', (req, res, next) => {
+    serveDocument(req, res, next, 'inline');
+  });
+
+  app.get('/documents/:id/download', (req, res, next) => {
+    serveDocument(req, res, next, 'attachment');
+  });
+
+  // ---------------------------------------------------------------------------
+  // Admin: Parking Details & Non-Occupancy Report
+  // ---------------------------------------------------------------------------
+  function parkingRedirectUrl(body = {}, extra = {}) {
+    const params = {};
+    const q = oneLine(body.returnQ || '').slice(0, 80);
+    if (q) params.q = q;
+    if (body.returnNonOccupancy === '1') params.nonOccupancy = '1';
+    Object.assign(params, extra);
+    return `/admin/parking${buildQuery(params)}`;
+  }
+
+  app.get('/admin/parking', requireAdmin, (req, res) => {
+    const q = String(req.query.q || '').trim().slice(0, 80);
+    const nonOccupancyOnly = req.query.nonOccupancy === '1';
+    const report = service.getParkingReport({ q, nonOccupancyOnly });
+
+    const noticeMap = {
+      updated: 'Vehicle details updated in the society register.',
+      added: 'New vehicle added to the household record.',
+      deleted: 'Vehicle removed from the household record.',
+    };
+    const notice = noticeMap[req.query.notice] || null;
+    const errorMessage = req.query.error ? oneLine(req.query.error).slice(0, 180) : null;
+
+    res.render('admin/parking', {
+      pageTitle: 'Parking & Non-Occupancy Report',
+      metaDescription: `Admin parking details and non-occupancy report for ${config.society.name}.`,
+      activeNav: 'parking',
+      bodyClass: 'page-parking',
+      report,
+      filters: report.filters,
+      exportUrl: `/admin/parking/export${buildQuery({
+        q: report.filters.q || null,
+        nonOccupancy: report.filters.nonOccupancyOnly ? '1' : null,
+      })}`,
+      notice,
+      errorMessage,
+    });
+  });
+
+  app.get('/admin/parking/export', requireAdmin, (req, res) => {
+    const q = String(req.query.q || '').trim().slice(0, 80);
+    const nonOccupancyOnly = req.query.nonOccupancy === '1';
+    const report = service.getParkingReport({ q, nonOccupancyOnly });
+    const csv = `\uFEFF${buildParkingCsv(report.rows)}`;
+
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader(
+      'Content-Disposition',
+      contentDisposition('attachment', 'yamuna-krupa-parking-report.csv'),
+    );
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(csv);
+  });
+
+  app.post('/admin/parking/vehicles/:vehicleId', requireAdmin, (req, res, next) => {
+    if (!/^\d+$/.test(req.params.vehicleId)) return next();
+    const vehicleId = Number(req.params.vehicleId);
+    const number = oneLine(req.body?.number || '').toUpperCase();
+    const type = oneLine(req.body?.type || '').toUpperCase();
+    const model = oneLine(req.body?.model || '');
+
+    if (!number || number.length > 20) {
+      return res.redirect(
+        303,
+        parkingRedirectUrl(req.body, {
+          error: 'Enter a valid vehicle number (1–20 characters).',
+        }),
+      );
+    }
+    if (type && !VEHICLE_TYPES.includes(type)) {
+      return res.redirect(
+        303,
+        parkingRedirectUrl(req.body, { error: 'Vehicle type must be 2W or 4W.' }),
+      );
+    }
+    if (model.length > 80) {
+      return res.redirect(
+        303,
+        parkingRedirectUrl(req.body, { error: 'Model must be 80 characters or fewer.' }),
+      );
+    }
+
+    const updated = service.updateVehicle(vehicleId, {
+      number,
+      type: type || undefined,
+      model: model || null,
+    });
+    if (!updated) return next();
+
+    return res.redirect(303, parkingRedirectUrl(req.body, { notice: 'updated' }));
+  });
+
+  app.post('/admin/parking/members/:memberId/vehicles', requireAdmin, (req, res, next) => {
+    if (!/^\d+$/.test(req.params.memberId)) return next();
+    const memberId = Number(req.params.memberId);
+    const number = oneLine(req.body?.number || '').toUpperCase();
+    const type = oneLine(req.body?.type || '4W').toUpperCase();
+    const model = oneLine(req.body?.model || '');
+
+    if (!number || number.length > 20) {
+      return res.redirect(
+        303,
+        parkingRedirectUrl(req.body, {
+          error: 'Enter a valid vehicle number (1–20 characters).',
+        }),
+      );
+    }
+    if (!VEHICLE_TYPES.includes(type)) {
+      return res.redirect(
+        303,
+        parkingRedirectUrl(req.body, { error: 'Vehicle type must be 2W or 4W.' }),
+      );
+    }
+    if (model.length > 80) {
+      return res.redirect(
+        303,
+        parkingRedirectUrl(req.body, { error: 'Model must be 80 characters or fewer.' }),
+      );
+    }
+
+    const createdId = service.addVehicle(memberId, { type, model: model || null, number });
+    if (!createdId) return next();
+
+    return res.redirect(303, parkingRedirectUrl(req.body, { notice: 'added' }));
+  });
+
+  app.post('/admin/parking/vehicles/:vehicleId/delete', requireAdmin, (req, res, next) => {
+    if (!/^\d+$/.test(req.params.vehicleId)) return next();
+    const vehicleId = Number(req.params.vehicleId);
+    const deleted = service.deleteVehicle(vehicleId);
+    if (!deleted) return next();
+
+    return res.redirect(303, parkingRedirectUrl(req.body, { notice: 'deleted' }));
+  });
+
+  // ---------------------------------------------------------------------------
+  // Member directory (requires login)
+  // ---------------------------------------------------------------------------
+  app.get('/members', requireAuth, (req, res) => {
+    const filters = {
+      q: String(req.query.q || '').trim().slice(0, 80),
+      occupancy: ['self', 'rented'].includes(req.query.occupancy) ? req.query.occupancy : '',
+      blood: BLOOD_GROUPS.includes(req.query.blood) ? req.query.blood : '',
+    };
+    const view = req.query.view === 'list' ? 'list' : 'grid';
+    const requestedPage = Number.parseInt(req.query.page, 10);
+    const page = Number.isFinite(requestedPage) && requestedPage > 0 ? requestedPage : 1;
+
+    const result = service.listMembers({
+      ...filters,
+      page,
+      pageSize: config.pageSize,
+    });
+
+    const queryForLinks = {
+      q: result.filters.q,
+      occupancy: result.filters.occupancy,
+      blood: result.filters.blood,
+      view: view === 'list' ? 'list' : null,
+    };
+    const pageHref = (number) =>
+      `/members${buildQuery(queryForLinks, { page: number === 1 ? null : number })}`;
+    const viewHref = (nextView) =>
+      `/members${buildQuery({
+        q: result.filters.q,
+        occupancy: result.filters.occupancy,
+        blood: result.filters.blood,
+        view: nextView === 'list' ? 'list' : null,
+      })}`;
+
+    const pageItems = paginationItems(result.page, result.totalPages).map((item) =>
+      item === 'ellipsis'
+        ? { ellipsis: true }
+        : { number: item, current: item === result.page, url: pageHref(item) },
+    );
+
+    const hasFilters = Boolean(filters.q || filters.occupancy || filters.blood);
+    const firstResult = result.total === 0 ? 0 : (result.page - 1) * result.pageSize + 1;
+    const lastResult = Math.min(result.page * result.pageSize, result.total);
+
+    res.render('members/index', {
+      pageTitle: 'Member Directory',
+      metaDescription: `Browse households in ${config.society.name}. View family, contact and vehicle details for every registered member.`,
+      activeNav: 'members',
+      bodyClass: 'page-directory',
+      result,
+      filters: result.filters,
+      hasFilters,
+      view,
+      gridViewUrl: viewHref('grid'),
+      listViewUrl: viewHref('list'),
+      firstResult,
+      lastResult,
+      pageItems,
+      prevUrl: result.page > 1 ? pageHref(result.page - 1) : null,
+      nextUrl: result.page < result.totalPages ? pageHref(result.page + 1) : null,
+      resetUrl: '/members',
+    });
+  });
+
+  // ---------------------------------------------------------------------------
+  // Membership form helpers
+  // ---------------------------------------------------------------------------
+  function renderMemberForm(
+    res,
+    { mode, form, errors = {}, existing = null, status = 200, hadUploads = false },
+  ) {
+    const copy = FORM_COPY[mode];
+    const errorList = Object.values(errors);
+
+    let action = '/members';
+    let cancelUrl = '/members';
+    if (mode === 'edit' && existing) {
+      action = `/members/${existing.id}`;
+      cancelUrl = `/members/${existing.id}`;
+    } else if (mode === 'update' && existing) {
+      action = `/update/${existing.update_token}`;
+      cancelUrl = `/members/${existing.id}`;
+    }
+
+    return res.status(status).render('members/form', {
+      pageTitle: copy.title,
+      metaDescription: copy.lead,
+      activeNav: 'members',
+      bodyClass: 'page-form',
+      mode,
+      copy,
+      form,
+      errors,
+      errorList,
+      existing,
+      action,
+      cancelUrl,
+      hadUploads,
+    });
+  }
+
+  function renderFormError(res, options) {
+    // New photos stay in memory until validation passes, so after an error the
+    // person simply needs to re-select them.
+    const hadUploads = Boolean(options.hadUploads);
+    return renderMemberForm(res, { ...options, status: 422, hadUploads });
+  }
+
+  function persistUploads(uploads, uploadDir) {
+    const saved = { ownerPhoto: null, family: new Map(), created: [] };
+    try {
+      if (uploads.photo) {
+        saved.ownerPhoto = writeUpload(uploadDir, uploads.photo, 'owner');
+        saved.created.push(saved.ownerPhoto);
+      }
+      for (const [rowIndex, file] of uploads.familyPhotos.entries()) {
+        const filename = writeUpload(uploadDir, file, 'family');
+        saved.family.set(rowIndex, filename);
+        saved.created.push(filename);
+      }
+      return saved;
+    } catch (error) {
+      saved.created.forEach((filename) => removeStoredFile(uploadDir, filename));
+      throw error;
+    }
+  }
+
+  /**
+   * Merge newly saved uploads with photos that should be kept, and work out
+   * which old files can be removed after the database commit succeeds.
+   */
+  function finalizePhotos(data, saved, existing) {
+    const ownerKept = data.removePhoto ? null : existing?.photo || null;
+    data.photo = saved.ownerPhoto || ownerKept || null;
+
+    data.family.forEach((row, index) => {
+      const newPhoto = saved.family.get(index) || null;
+      const keptPhoto = row.photo || null;
+      row.photo = newPhoto || keptPhoto || null;
+      delete row.upload;
+    });
+
+    const newPhotos = new Set(
+      [data.photo, ...data.family.map((row) => row.photo)].filter(Boolean),
+    );
+    const oldPhotos = [
+      existing?.photo,
+      ...((existing?.family || []).map((row) => row.photo)),
+    ].filter(Boolean);
+    const obsolete = [...new Set(oldPhotos.filter((filename) => !newPhotos.has(filename)))];
+
+    return { data, obsolete };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Add a household
+  // ---------------------------------------------------------------------------
+  app.get('/members/new', requireAdmin, (req, res) => {
+    renderMemberForm(res, {
+      mode: 'create',
+      form: emptyForm(),
+      errors: {},
+      existing: null,
+    });
+  });
+
+  app.post('/members', requireAdmin, parseMultipart, (req, res, next) => {
+    const uploads = parseUploads(req);
+    const form = parseFormBody(req.body || {}, null);
+    const hadUploads = Boolean(uploads.photo || uploads.familyPhotos.size > 0);
+    const { errors, data } = validateMemberForm(form, uploads, null);
+
+    if (!errors.flatNo && data.flat_no && service.isFlatTaken(data.flat_no)) {
+      errors.flatNo = `Flat ${data.flat_no} is already registered. Open that household from the directory to update it instead.`;
+    }
+
+    if (Object.keys(errors).length > 0) {
+      return renderFormError(res, { mode: 'create', form, errors, existing: null, hadUploads });
+    }
+
+    let saved;
+    try {
+      saved = persistUploads(uploads, config.uploadDir);
+    } catch (error) {
+      return next(error);
+    }
+
+    try {
+      const { data: finalData, obsolete } = finalizePhotos(data, saved, null);
+      const id = service.createMember(finalData);
+      obsolete.forEach((filename) => removeStoredFile(config.uploadDir, filename));
+      return res.redirect(303, `/members/${id}?created=1`);
+    } catch (error) {
+      saved.created.forEach((filename) => removeStoredFile(config.uploadDir, filename));
+      if (error instanceof DuplicateFlatError) {
+        errors.flatNo = `Flat ${error.flatNo} is already registered. Open that household from the directory to update it instead.`;
+        return renderFormError(res, { mode: 'create', form, errors, existing: null, hadUploads });
+      }
+      return next(error);
+    }
+  });
+
+  // ---------------------------------------------------------------------------
+  // View a household
+  // ---------------------------------------------------------------------------
+  app.get('/members/:id', requireAuth, (req, res, next) => {
+    if (!/^\d+$/.test(req.params.id)) return next();
+    const member = service.getMember(req.params.id);
+    if (!member) return next();
+
+    // The page includes the household's private update link, so keep it out of
+    // shared caches even though the profile itself is public.
+    res.setHeader('Cache-Control', 'no-store');
+
+    const updatePath = `/update/${member.update_token}`;
+
+    res.render('members/show', {
+      pageTitle: `${member.name} · ${member.flat_no}`,
+      metaDescription: `Membership details for ${member.name}, Flat ${member.flat_no}.`,
+      activeNav: 'members',
+      bodyClass: 'page-profile',
+      member,
+      updatePath,
+      created: req.query.created === '1',
+      updated: req.query.updated === '1',
+    });
+  });
+
+  // ---------------------------------------------------------------------------
+  // Edit a household
+  // ---------------------------------------------------------------------------
+  app.get('/members/:id/edit', requireAdmin, (req, res, next) => {
+    if (!/^\d+$/.test(req.params.id)) return next();
+    const existing = service.getMember(req.params.id);
+    if (!existing) return next();
+
+    res.setHeader('Cache-Control', 'no-store');
+
+    renderMemberForm(res, {
+      mode: 'edit',
+      form: formFromMember(existing),
+      errors: {},
+      existing,
+    });
+  });
+
+  app.post('/members/:id', requireAdmin, parseMultipart, (req, res, next) => {
+    if (!/^\d+$/.test(req.params.id)) return next();
+    const existing = service.getMember(req.params.id);
+    if (!existing) return next();
+
+    const uploads = parseUploads(req);
+    const form = parseFormBody(req.body || {}, existing);
+    const hadUploads = Boolean(uploads.photo || uploads.familyPhotos.size > 0);
+    const { errors, data } = validateMemberForm(form, uploads, existing);
+
+    if (!errors.flatNo && data.flat_no && service.isFlatTaken(data.flat_no, existing.id)) {
+      errors.flatNo = `Flat ${data.flat_no} already has a membership record. Use a different flat number.`;
+    }
+
+    if (Object.keys(errors).length > 0) {
+      return renderFormError(res, { mode: 'edit', form, errors, existing, hadUploads });
+    }
+
+    let saved;
+    try {
+      saved = persistUploads(uploads, config.uploadDir);
+    } catch (error) {
+      return next(error);
+    }
+
+    try {
+      const { data: finalData, obsolete } = finalizePhotos(data, saved, existing);
+      const updated = service.updateMember(existing.id, finalData);
+      if (!updated) {
+        saved.created.forEach((filename) => removeStoredFile(config.uploadDir, filename));
+        return next();
+      }
+      obsolete.forEach((filename) => removeStoredFile(config.uploadDir, filename));
+      return res.redirect(303, `/members/${existing.id}?updated=1`);
+    } catch (error) {
+      saved.created.forEach((filename) => removeStoredFile(config.uploadDir, filename));
+      if (error instanceof DuplicateFlatError) {
+        errors.flatNo = `Flat ${error.flatNo} already has a membership record. Use a different flat number.`;
+        return renderFormError(res, { mode: 'edit', form, errors, existing, hadUploads });
+      }
+      return next(error);
+    }
+  });
+
+  // ---------------------------------------------------------------------------
+  // Self-service update flow
+  // ---------------------------------------------------------------------------
+  app.get('/update', requireAuth, (req, res) => {
+    res.render('update-lookup', {
+      pageTitle: 'Update your details',
+      metaDescription:
+        'Find your household with your flat and mobile number to update your society membership details.',
+      activeNav: 'update',
+      bodyClass: 'page-update',
+      lookup: { flatNo: '', mobile: '' },
+      lookupError: null,
+    });
+  });
+
+  app.post('/update/lookup', requireAuth, (req, res) => {
+    const lookup = {
+      flatNo: oneLine(req.body?.flatNo || ''),
+      mobile: oneLine(req.body?.mobile || ''),
+    };
+    const match = service.findForUpdate(lookup.flatNo, lookup.mobile);
+    if (match) {
+      return res.redirect(303, `/update/${match.updateToken}`);
+    }
+
+    return res.status(422).render('update-lookup', {
+      pageTitle: 'Update your details',
+      metaDescription:
+        'Find your household with your flat and mobile number to update your society membership details.',
+      activeNav: 'update',
+      bodyClass: 'page-update',
+      lookup,
+      lookupError:
+        'We could not match those details to a household. Check your flat number and the mobile number registered with the society office.',
+    });
+  });
+
+  app.get('/update/:token', requireAuth, (req, res, next) => {
+    const existing = service.getMemberByToken(req.params.token);
+    if (!existing) return next();
+
+    renderMemberForm(res, {
+      mode: 'update',
+      form: formFromMember(existing),
+      errors: {},
+      existing,
+    });
+  });
+
+  app.post('/update/:token', requireAuth, parseMultipart, (req, res, next) => {
+    const existing = service.getMemberByToken(req.params.token);
+    if (!existing) return next();
+
+    const uploads = parseUploads(req);
+    const form = parseFormBody(req.body || {}, existing);
+    const hadUploads = Boolean(uploads.photo || uploads.familyPhotos.size > 0);
+    const { errors, data } = validateMemberForm(form, uploads, existing);
+
+    if (!errors.flatNo && data.flat_no && service.isFlatTaken(data.flat_no, existing.id)) {
+      errors.flatNo = `Flat ${data.flat_no} already has a membership record. Check the flat number or contact the society office.`;
+    }
+
+    if (Object.keys(errors).length > 0) {
+      return renderFormError(res, { mode: 'update', form, errors, existing, hadUploads });
+    }
+
+    let saved;
+    try {
+      saved = persistUploads(uploads, config.uploadDir);
+    } catch (error) {
+      return next(error);
+    }
+
+    try {
+      const { data: finalData, obsolete } = finalizePhotos(data, saved, existing);
+      const updated = service.updateMember(existing.id, finalData);
+      if (!updated) {
+        saved.created.forEach((filename) => removeStoredFile(config.uploadDir, filename));
+        return next();
+      }
+      obsolete.forEach((filename) => removeStoredFile(config.uploadDir, filename));
+      return res.redirect(303, `/members/${existing.id}?updated=1`);
+    } catch (error) {
+      saved.created.forEach((filename) => removeStoredFile(config.uploadDir, filename));
+      if (error instanceof DuplicateFlatError) {
+        errors.flatNo = `Flat ${error.flatNo} already has a membership record. Check the flat number or contact the society office.`;
+        return renderFormError(res, { mode: 'update', form, errors, existing, hadUploads });
+      }
+      return next(error);
+    }
+  });
+
+  // ---------------------------------------------------------------------------
+  // 404 and error handling
+  // ---------------------------------------------------------------------------
+  app.use((req, res) => {
+    res.status(404).render('errors/404', {
+      pageTitle: 'Page not found',
+      metaDescription: 'The page you were looking for could not be found.',
+      activeNav: '',
+      bodyClass: 'page-error',
+      requestedPath: req.path,
+    });
+  });
+
+  // eslint-disable-next-line no-unused-vars
+  app.use((error, req, res, next) => {
+    if (res.headersSent) return next(error);
+    if (!res.locals.society) attachLocals(req, res);
+
+    // Expected client-side problems (for example an oversized body) are not
+    // server faults, so they are answered without noisy stack traces.
+    if (error?.type === 'entity.too.large') {
+      return res.status(413).render('errors/error', {
+        pageTitle: 'That was a little too large',
+        metaDescription: 'The information sent was too large.',
+        activeNav: '',
+        bodyClass: 'page-error',
+        statusCode: 413,
+        message: 'The information sent was too large. Please go back, shorten long answers and try again.',
+      });
+    }
+
+    console.error(error);
+    return res.status(500).render('errors/error', {
+      pageTitle: 'Something went wrong',
+      metaDescription: 'An unexpected error occurred.',
+      activeNav: '',
+      bodyClass: 'page-error',
+      statusCode: 500,
+      message: 'Something went wrong on our side. Please try again in a moment.',
+    });
+  });
+
+  return { app, db, service, documents, auth, config };
+}
+
+module.exports = { createApp };

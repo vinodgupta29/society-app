@@ -1,0 +1,121 @@
+<%- include('../partials/head') %>
+<%- include('../partials/header', { activeNav: 'documents' }) %>
+
+<main id="main">
+  <section class="page-hero page-hero--documents">
+    <span class="page-hero-glow" aria-hidden="true"></span>
+    <svg class="page-hero-watermark" aria-hidden="true"><use href="/icons.svg#i-file-text"></use></svg>
+    <div class="container">
+      <nav class="breadcrumbs breadcrumbs--light" aria-label="Breadcrumb">
+        <ol>
+          <li><a href="/">Home</a></li>
+          <li aria-current="page">Society documents</li>
+        </ol>
+      </nav>
+
+      <div class="page-hero-grid">
+        <div class="page-hero-copy">
+          <p class="eyebrow eyebrow--light">Society documents</p>
+          <h1>Official records,<br>ready when you need them.</h1>
+          <p>Documents published by the <%= society.name %> office. View them in your browser or download a copy — everything here is read-only.</p>
+        </div>
+
+        <aside class="page-hero-aside">
+          <span class="page-hero-aside-icon" aria-hidden="true">
+            <svg class="icon"><use href="/icons.svg#i-shield"></use></svg>
+          </span>
+          <div class="page-hero-aside-text">
+            <strong>Published by the office</strong>
+            <span>Need a certified copy or a document you don’t see? Write to the society office.</span>
+          </div>
+          <a class="btn btn-gold btn-sm" href="mailto:<%= society.email %>">
+            Email office
+            <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-arrow-right"></use></svg>
+          </a>
+        </aside>
+      </div>
+    </div>
+  </section>
+
+  <section class="documents-body" aria-label="Society documents">
+    <div class="container">
+      <div class="documents-head">
+        <div>
+          <p class="results-kicker">Read-only · <%= pluralize(documents.length, 'document') %></p>
+          <h2>Society documents</h2>
+        </div>
+        <p class="documents-head-note">
+          <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-info"></use></svg>
+          View online or download a copy. Documents are added and updated only by the society office.
+        </p>
+      </div>
+
+      <% if (documents.length > 0) { %>
+      <div class="document-list">
+        <% documents.forEach((doc) => { %>
+        <article class="document-card" id="document-<%= doc.id %>">
+          <span class="document-icon" aria-hidden="true">
+            <svg class="icon"><use href="/icons.svg#i-file-text"></use></svg>
+          </span>
+
+          <div class="document-main">
+            <div class="document-tags">
+              <span class="document-category"><%= doc.category %></span>
+              <span class="document-type"><%= fileTypeLabel(doc.mime_type) %></span>
+            </div>
+            <h3><%= doc.title %></h3>
+            <% if (doc.description) { %>
+            <p class="document-desc"><%= doc.description %></p>
+            <% } %>
+            <dl class="document-meta">
+              <div>
+                <dt>Published</dt>
+                <dd><%= formatDate(doc.published_at) %></dd>
+              </div>
+              <div>
+                <dt>File</dt>
+                <dd><%= fileTypeLabel(doc.mime_type) %> · <%= formatFileSize(doc.size_bytes) %></dd>
+              </div>
+            </dl>
+          </div>
+
+          <div class="document-actions">
+            <a class="btn btn-primary" href="/documents/<%= doc.id %>/view" target="_blank" rel="noopener">
+              <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-eye"></use></svg>
+              View
+            </a>
+            <a class="btn btn-ghost" href="/documents/<%= doc.id %>/download">
+              <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-download"></use></svg>
+              Download
+            </a>
+          </div>
+        </article>
+        <% }) %>
+      </div>
+      <% } else { %>
+      <div class="empty-state">
+        <span class="empty-state-icon" aria-hidden="true">
+          <svg class="icon"><use href="/icons.svg#i-file-text"></use></svg>
+        </span>
+        <h3>No documents published yet</h3>
+        <p>When the society office publishes documents such as the Occupancy Certificate or Lease Deed, they will appear here to view and download.</p>
+        <div class="empty-state-actions">
+          <a class="btn btn-primary" href="mailto:<%= society.email %>">Email the society office</a>
+        </div>
+      </div>
+      <% } %>
+
+      <aside class="documents-note">
+        <span class="documents-note-icon" aria-hidden="true">
+          <svg class="icon"><use href="/icons.svg#i-info"></use></svg>
+        </span>
+        <p>
+          <strong>Read-only.</strong> Documents are published from the society office and cannot be edited or uploaded from this page. Need a certified copy or something you don’t see? Email <a href="mailto:<%= society.email %>"><%= society.email %></a>.
+        </p>
+      </aside>
+    </div>
+  </section>
+</main>
+
+<%- include('../partials/footer') %>
+<%- include('../partials/foot') %>

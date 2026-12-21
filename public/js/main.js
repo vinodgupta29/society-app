@@ -1,0 +1,407 @@
+/* ==========================================================================
+   Yamuna Krupa CHS — shared interactions
+   Header state, nested mobile navigation, auto-submit filters, instant
+   directory search and copy-link. No inline handlers: every listener is
+   attached here so the CSP can stay strict.
+   ========================================================================== */
+(function () {
+  'use strict';
+
+  // -------------------------------------------------------------------------
+  // Toast
+  // -------------------------------------------------------------------------
+  const toast = document.querySelector('[data-toast]');
+  let toastTimer = null;
+  let toastHideTimer = null;
+
+  function showToast(message, duration = 2600) {
+    if (!toast || !message) return;
+    window.clearTimeout(toastTimer);
+    window.clearTimeout(toastHideTimer);
+    toast.textContent = message;
+    toast.hidden = false;
+    window.requestAnimationFrame(() => toast.classList.add('is-visible'));
+    toastTimer = window.setTimeout(() => {
+      toast.classList.remove('is-visible');
+      toastHideTimer = window.setTimeout(() => {
+        toast.hidden = true;
+      }, 240);
+    }, duration);
+  }
+
+  window.gsToast = showToast;
+
+  // -------------------------------------------------------------------------
+  // Header shadow on scroll
+  // -------------------------------------------------------------------------
+  const header = document.querySelector('[data-header]');
+  if (header) {
+    const syncHeader = () => header.classList.toggle('is-scrolled', window.scrollY > 8);
+    syncHeader();
+    window.addEventListener('scroll', syncHeader, { passive: true });
+  }
+
+  // -------------------------------------------------------------------------
+  // Mobile navigation + nested submenus
+  // -------------------------------------------------------------------------
+  const nav = document.querySelector('[data-nav]');
+  const navToggle = document.querySelector('[data-nav-toggle]');
+  const navScrim = document.querySelector('[data-nav-close]');
+  const navLabel = navToggle ? navToggle.querySelector('.sr-only') : null;
+  const mobileQuery = window.matchMedia('(max-width: 960px)');
+  const submenus = Array.from(document.querySelectorAll('[data-submenu]'));
+
+  function setSubmenu(item, open) {
+    if (!item) return;
+    item.classList.toggle('is-open', open);
+    const button = item.querySelector('.submenu-toggle');
+    if (button) button.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+
+  function closeSubmenus(except) {
+    submenus.forEach((item) => {
+      if (item !== except) setSubmenu(item, false);
+    });
+  }
+
+  function setNav(open) {
+    if (!nav || !navToggle) return;
+    nav.classList.toggle('is-open', open);
+    navToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (navLabel) navLabel.textContent = open ? 'Close menu' : 'Open menu';
+    document.body.classList.toggle('nav-open', open);
+    if (navScrim) navScrim.classList.toggle('is-visible', open);
+    if (!open) closeSubmenus();
+  }
+
+  if (nav && navToggle) {
+    navToggle.addEventListener('click', () => {
+      setNav(!nav.classList.contains('is-open'));
+    });
+  }
+
+  if (navScrim) {
+    navScrim.addEventListener('click', () => setNav(false));
+  }
+
+  submenus.forEach((item) => {
+    const button = item.querySelector('.submenu-toggle');
+    if (button) {
+      button.addEventListener('click', (event) => {
+        event.stopPropagation();
+        const willOpen = !item.classList.contains('is-open');
+        closeSubmenus(item);
+        setSubmenu(item, willOpen);
+      });
+    }
+
+    item.querySelectorAll('.submenu a').forEach((link) => {
+      link.addEventListener('click', () => {
+        if (mobileQuery.matches) setNav(false);
+        else setSubmenu(item, false);
+      });
+    });
+  });
+
+  if (nav) {
+    nav.querySelectorAll('.nav-link:not(.submenu-toggle)').forEach((link) => {
+      link.addEventListener('click', () => {
+        if (mobileQuery.matches) setNav(false);
+      });
+    });
+  }
+
+  document.addEventListener('click', (event) => {
+    if (!(event.target instanceof Element) || !event.target.closest('[data-submenu]')) {
+      closeSubmenus();
+    }
+  });
+
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape') return;
+
+    if (nav && nav.classList.contains('is-open')) {
+      setNav(false);
+      if (navToggle) navToggle.focus();
+      return;
+    }
+
+    const openItem = submenus.find((item) => item.classList.contains('is-open'));
+    if (openItem) {
+      const button = openItem.querySelector('.submenu-toggle');
+      setSubmenu(openItem, false);
+      if (button) button.focus();
+    }
+  });
+
+  const handleBreakpointChange = (event) => {
+    if (!event.matches) setNav(false);
+  };
+  if (typeof mobileQuery.addEventListener === 'function') {
+    mobileQuery.addEventListener('change', handleBreakpointChange);
+  } else if (typeof mobileQuery.addListener === 'function') {
+    mobileQuery.addListener(handleBreakpointChange);
+  }
+
+  // -------------------------------------------------------------------------
+  // Directory filters submit on change
+  // -------------------------------------------------------------------------
+  document.querySelectorAll('[data-auto-submit]').forEach((field) => {
+    field.addEventListener('change', () => {
+      const form = field.form;
+      if (!form) return;
+      if (typeof form.requestSubmit === 'function') form.requestSubmit();
+      else form.submit();
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // Instant directory search
+  // -------------------------------------------------------------------------
+  // The search form still works as a normal GET form without JavaScript.
+  // With JavaScript, typing (or changing a filter) fetches the same URL and
+  // swaps only the results + active-filter chips, so results appear as you
+  // type without losing focus or reloading the page.
+  const directoryForm = document.querySelector('[data-directory-search]');
+  const directoryResults = document.querySelector('[data-directory-results]');
+  const activeFilters = document.querySelector('[data-active-filters]');
+  const clearFiltersLink = document.querySelector('[data-clear-filters]');
+
+  if (directoryForm && directoryResults) {
+    const instantSearchInput = directoryForm.querySelector('[data-instant-search]');
+    let searchTimer = null;
+    let activeController = null;
+
+    function directoryUrl() {
+      const params = new URLSearchParams();
+      const data = new FormData(directoryForm);
+      for (const [key, value] of data.entries()) {
+        const text = String(value).trim();
+        if (text) params.append(key, text);
+      }
+      const query = params.toString();
+      const action = directoryForm.getAttribute('action') || window.location.pathname;
+      return query ? `${action}?${query}` : action;
+    }
+
+    async function refreshDirectory(url) {
+      if (activeController) activeController.abort();
+      const controller = new AbortController();
+      activeController = controller;
+      directoryResults.classList.add('is-loading');
+      directoryResults.setAttribute('aria-busy', 'true');
+
+      try {
+        const response = await fetch(url, {
+          headers: {
+            Accept: 'text/html',
+            'X-Requested-With': 'instant-search',
+          },
+          credentials: 'same-origin',
+          signal: controller.signal,
+        });
+        if (!response.ok) throw new Error(`Directory request failed (${response.status})`);
+        const html = await response.text();
+        if (controller !== activeController) return;
+
+        const doc = new DOMParser().parseFromString(html, 'text/html');
+        const nextResults = doc.querySelector('[data-directory-results]');
+        if (!nextResults) throw new Error('Directory results region missing');
+
+        directoryResults.innerHTML = nextResults.innerHTML;
+
+        const nextFilters = doc.querySelector('[data-active-filters]');
+        if (activeFilters && nextFilters) {
+          activeFilters.innerHTML = nextFilters.innerHTML;
+          activeFilters.hidden = nextFilters.hidden;
+        }
+        if (clearFiltersLink) {
+          const nextClear = doc.querySelector('[data-clear-filters]');
+          clearFiltersLink.hidden = !nextClear || nextClear.hidden;
+        }
+
+        window.history.replaceState({}, '', url);
+      } catch (error) {
+        if (error && error.name === 'AbortError') return;
+        if (controller !== activeController) return;
+        // Fall back to a normal page load if the fetch failed.
+        window.location.assign(url);
+      } finally {
+        if (controller === activeController) {
+          directoryResults.classList.remove('is-loading');
+          directoryResults.removeAttribute('aria-busy');
+          activeController = null;
+        }
+      }
+    }
+
+    function runInstantSearch() {
+      window.clearTimeout(searchTimer);
+      searchTimer = null;
+      refreshDirectory(directoryUrl());
+    }
+
+    if (instantSearchInput) {
+      const scheduleSearch = () => {
+        window.clearTimeout(searchTimer);
+        searchTimer = window.setTimeout(() => {
+          searchTimer = null;
+          refreshDirectory(directoryUrl());
+        }, 140);
+      };
+      instantSearchInput.addEventListener('input', scheduleSearch);
+      instantSearchInput.addEventListener('search', scheduleSearch);
+    }
+
+    directoryForm.addEventListener('submit', (event) => {
+      event.preventDefault();
+      runInstantSearch();
+    });
+  }
+
+  // -------------------------------------------------------------------------
+  // Copy the personal update link on the profile page
+  // -------------------------------------------------------------------------
+  const copyButton = document.querySelector('[data-copy-update-link]');
+  const updateLinkInput = document.querySelector('[data-update-link]');
+  const copyButtonText = copyButton ? copyButton.querySelector('[data-copy-text]') : null;
+
+  function absoluteUrl(value) {
+    const text = String(value || '').trim();
+    if (!text) return '';
+    if (/^https?:\/\//i.test(text)) return text;
+    if (text.startsWith('/')) return window.location.origin + text;
+    return `${window.location.origin}/${text}`;
+  }
+
+  async function copyToClipboard(input) {
+    const value = input.value;
+    if (navigator.clipboard && window.isSecureContext) {
+      try {
+        await navigator.clipboard.writeText(value);
+        return true;
+      } catch (error) {
+        // Permission denied or document not focused — try the legacy path.
+      }
+    }
+    try {
+      input.focus();
+      input.select();
+      input.setSelectionRange(0, value.length);
+      return document.execCommand('copy');
+    } catch (error) {
+      return false;
+    }
+  }
+
+  if (updateLinkInput) {
+    updateLinkInput.value = absoluteUrl(updateLinkInput.value);
+    const selectLink = () => updateLinkInput.select();
+    updateLinkInput.addEventListener('focus', selectLink);
+    updateLinkInput.addEventListener('click', selectLink);
+  }
+
+  if (copyButton && updateLinkInput) {
+    let resetTimer = null;
+
+    copyButton.addEventListener('click', async () => {
+      updateLinkInput.value = absoluteUrl(updateLinkInput.value);
+      const copied = await copyToClipboard(updateLinkInput);
+
+      if (copied) {
+        if (copyButtonText) copyButtonText.textContent = 'Copied!';
+        copyButton.classList.add('is-copied');
+        showToast('Update link copied to clipboard');
+        window.clearTimeout(resetTimer);
+        resetTimer = window.setTimeout(() => {
+          if (copyButtonText) copyButtonText.textContent = 'Copy';
+          copyButton.classList.remove('is-copied');
+        }, 2200);
+        updateLinkInput.select();
+      } else {
+        updateLinkInput.focus();
+        updateLinkInput.select();
+        showToast('Press Ctrl+C (or ⌘+C) to copy the selected link', 3600);
+      }
+    });
+  }
+
+  // -------------------------------------------------------------------------
+  // Admin Parking: vehicle info tooltips (i) and inline editor toggles
+  // -------------------------------------------------------------------------
+  const infoTooltips = Array.from(document.querySelectorAll('[data-info-tooltip]'));
+
+  function closeInfoTooltips(except) {
+    infoTooltips.forEach((wrap) => {
+      if (wrap === except) return;
+      const trigger = wrap.querySelector('[data-info-trigger]');
+      const panel = wrap.querySelector('[data-info-panel]');
+      if (panel) panel.hidden = true;
+      if (trigger) trigger.setAttribute('aria-expanded', 'false');
+    });
+  }
+
+  infoTooltips.forEach((wrap) => {
+    const trigger = wrap.querySelector('[data-info-trigger]');
+    const panel = wrap.querySelector('[data-info-panel]');
+    const closeBtn = wrap.querySelector('[data-info-close]');
+    if (!trigger || !panel) return;
+
+    trigger.addEventListener('click', (event) => {
+      event.stopPropagation();
+      const willOpen = panel.hidden;
+      closeInfoTooltips(willOpen ? wrap : null);
+      panel.hidden = !willOpen;
+      trigger.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+    });
+
+    if (closeBtn) {
+      closeBtn.addEventListener('click', () => {
+        panel.hidden = true;
+        trigger.setAttribute('aria-expanded', 'false');
+        trigger.focus();
+      });
+    }
+  });
+
+  if (infoTooltips.length > 0) {
+    document.addEventListener('click', (event) => {
+      if (!(event.target instanceof Element) || !event.target.closest('[data-info-tooltip]')) {
+        closeInfoTooltips(null);
+      }
+    });
+
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') closeInfoTooltips(null);
+    });
+  }
+
+  document.querySelectorAll('[data-edit-toggle]').forEach((button) => {
+    button.addEventListener('click', () => {
+      const targetId = button.getAttribute('data-edit-toggle');
+      const row = targetId ? document.getElementById(targetId) : null;
+      if (!row) return;
+      const willOpen = row.hidden;
+      row.hidden = !willOpen;
+      button.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+      if (willOpen) {
+        const firstInput = row.querySelector('input[name="number"]');
+        if (firstInput) firstInput.focus();
+      }
+    });
+  });
+
+  document.querySelectorAll('[data-edit-close]').forEach((button) => {
+    button.addEventListener('click', () => {
+      const targetId = button.getAttribute('data-edit-close');
+      const row = targetId ? document.getElementById(targetId) : null;
+      if (!row) return;
+      row.hidden = true;
+      const toggle = document.querySelector(`[data-edit-toggle="${targetId}"]`);
+      if (toggle) {
+        toggle.setAttribute('aria-expanded', 'false');
+        toggle.focus();
+      }
+    });
+  });
+})();

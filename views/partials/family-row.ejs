@@ -1,0 +1,151 @@
+<%
+  const rowErrors = {
+    name: errors[`family.${rowIndex}.name`],
+    relation: errors[`family.${rowIndex}.relation`],
+    dob: errors[`family.${rowIndex}.dob`],
+    bloodGroup: errors[`family.${rowIndex}.bloodGroup`],
+    occupation: errors[`family.${rowIndex}.occupation`],
+    mobile: errors[`family.${rowIndex}.mobile`],
+  };
+  const position = typeof rowIndex === 'number' ? rowIndex + 1 : rowIndex;
+  const showExistingPhoto = Boolean(row.existingPhoto && !row.removePhoto);
+%>
+<article class="repeat-card family-row" data-family-row>
+  <div class="repeat-card-head">
+    <span class="repeat-index">
+      <span class="repeat-index-dot" aria-hidden="true"></span>
+      Family member <span data-row-position><%= position %></span>
+    </span>
+    <button class="icon-btn icon-btn--danger" type="button" data-remove-family aria-label="Remove family member <%= position %>">
+      <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-trash"></use></svg>
+      <span>Remove</span>
+    </button>
+  </div>
+
+  <input type="hidden" name="familyId[]" value="<%= row.id || '' %>">
+
+  <div class="family-row-grid">
+    <div class="family-photo-col">
+      <div class="photo-uploader photo-uploader--sm" data-photo-uploader>
+        <div class="photo-preview photo-preview--sm" data-photo-preview>
+          <img
+            data-photo-image
+            alt=""
+            src="<%= row.existingPhoto ? photoUrl(row.existingPhoto) : '' %>"
+            <%- showExistingPhoto ? '' : 'hidden' %>
+          >
+          <span class="photo-placeholder" data-photo-placeholder<%- showExistingPhoto ? ' hidden' : '' %>>
+            <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-user"></use></svg>
+          </span>
+        </div>
+
+        <label class="photo-pick photo-pick--small">
+          <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-upload"></use></svg>
+          <span data-photo-button-text><%= row.existingPhoto ? 'Change' : 'Add photo' %></span>
+          <input
+            class="sr-only"
+            type="file"
+            name="familyPhoto_<%= rowIndex %>"
+            accept="image/jpeg,image/png,image/webp"
+            data-photo-input
+            aria-label="Photo for family member <%= position %>"
+          >
+        </label>
+        <p class="field-hint photo-hint">JPG, PNG or WebP</p>
+
+        <input type="hidden" name="familyRemovePhoto[]" value="<%= row.removePhoto ? '1' : '0' %>" data-remove-photo-field>
+        <% if (row.existingPhoto) { %>
+        <label class="checkbox checkbox--small" data-remove-photo-label>
+          <input type="checkbox" data-remove-photo-checkbox<%= row.removePhoto ? ' checked' : '' %>>
+          <span>Remove photo</span>
+        </label>
+        <% } %>
+      </div>
+    </div>
+
+    <div class="family-fields">
+      <label class="field<%= rowErrors.name ? ' has-error' : '' %>">
+        <span class="field-label">Name <span class="req" aria-hidden="true">*</span></span>
+        <input
+          type="text"
+          name="familyName[]"
+          value="<%= row.name %>"
+          placeholder="Full name"
+          maxlength="100"
+          autocomplete="off"
+          <%- rowErrors.name ? 'aria-invalid="true"' : '' %>
+        >
+        <% if (rowErrors.name) { %><span class="field-error"><%= rowErrors.name %></span><% } %>
+      </label>
+
+      <label class="field<%= rowErrors.relation ? ' has-error' : '' %>">
+        <span class="field-label">Relation <span class="req" aria-hidden="true">*</span></span>
+        <input
+          type="text"
+          name="familyRelation[]"
+          value="<%= row.relation %>"
+          placeholder="e.g. Spouse, Son"
+          maxlength="40"
+          list="relation-options"
+          autocomplete="off"
+          <%- rowErrors.relation ? 'aria-invalid="true"' : '' %>
+        >
+        <% if (rowErrors.relation) { %><span class="field-error"><%= rowErrors.relation %></span><% } %>
+      </label>
+
+      <label class="field<%= rowErrors.dob ? ' has-error' : '' %>">
+        <span class="field-label">Date of birth</span>
+        <input
+          type="date"
+          name="familyDob[]"
+          value="<%= row.dob %>"
+          <%- rowErrors.dob ? 'aria-invalid="true"' : '' %>
+        >
+        <% if (rowErrors.dob) { %><span class="field-error"><%= rowErrors.dob %></span><% } %>
+      </label>
+
+      <label class="field<%= rowErrors.bloodGroup ? ' has-error' : '' %>">
+        <span class="field-label">Blood group</span>
+        <span class="select-wrap">
+          <select name="familyBloodGroup[]"<%- rowErrors.bloodGroup ? ' aria-invalid="true"' : '' %>>
+            <option value="">Not sure</option>
+            <% bloodGroups.forEach((group) => { %>
+            <option value="<%= group %>"<%= row.bloodGroup === group ? ' selected' : '' %>><%= group %></option>
+            <% }) %>
+          </select>
+          <svg class="icon icon--sm select-chevron" aria-hidden="true"><use href="/icons.svg#i-chevron-down"></use></svg>
+        </span>
+        <% if (rowErrors.bloodGroup) { %><span class="field-error"><%= rowErrors.bloodGroup %></span><% } %>
+      </label>
+
+      <label class="field<%= rowErrors.occupation ? ' has-error' : '' %>">
+        <span class="field-label">Occupation</span>
+        <input
+          type="text"
+          name="familyOccupation[]"
+          value="<%= row.occupation %>"
+          placeholder="e.g. Student, Teacher"
+          maxlength="100"
+          autocomplete="off"
+          <%- rowErrors.occupation ? 'aria-invalid="true"' : '' %>
+        >
+        <% if (rowErrors.occupation) { %><span class="field-error"><%= rowErrors.occupation %></span><% } %>
+      </label>
+
+      <label class="field<%= rowErrors.mobile ? ' has-error' : '' %>">
+        <span class="field-label">Mobile <span class="optional">Optional</span></span>
+        <input
+          type="tel"
+          name="familyMobile[]"
+          value="<%= row.mobile %>"
+          placeholder="10-digit mobile number"
+          maxlength="18"
+          inputmode="tel"
+          autocomplete="off"
+          <%- rowErrors.mobile ? 'aria-invalid="true"' : '' %>
+        >
+        <% if (rowErrors.mobile) { %><span class="field-error"><%= rowErrors.mobile %></span><% } %>
+      </label>
+    </div>
+  </div>
+</article>

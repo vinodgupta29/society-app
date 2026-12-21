@@ -1,0 +1,29 @@
+<%- include('../partials/head') %>
+<%- include('../partials/header', { activeNav: '' }) %>
+
+<main id="main" class="error-main">
+  <section class="error-page">
+    <div class="container">
+      <div class="error-card">
+        <p class="error-code" aria-hidden="true"><%= statusCode %></p>
+        <span class="error-icon" aria-hidden="true"><svg class="icon"><use href="/icons.svg#i-alert-circle"></use></svg></span>
+        <p class="eyebrow">Something went astray</p>
+        <h1>We hit an unexpected snag.</h1>
+        <p><%= message %></p>
+        <div class="error-actions">
+          <a class="btn btn-primary btn-lg" href="/">
+            <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-home"></use></svg>
+            Back to home
+          </a>
+          <a class="btn btn-ghost btn-lg" href="/documents">
+            View society documents
+            <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-arrow-right"></use></svg>
+          </a>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<%- include('../partials/footer') %>
+<%- include('../partials/foot') %>

@@ -1,0 +1,31 @@
+{
+  "name": "yamuna-krupa-chs",
+  "version": "1.0.0",
+  "private": true,
+  "description": "The Yamuna Krupa CHS website — society documents, office details, smart member directory and self-service membership forms, backed by SQLite.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "test": "node --test",
+    "documents": "node scripts/documents.js"
+  },
+  "keywords": [
+    "society",
+    "membership",
+    "directory",
+    "sqlite",
+    "express"
+  ],
+  "license": "ISC",
+  "engines": {
+    "node": ">=22.5"
+  },
+  "type": "commonjs",
+  "dependencies": {
+    "ejs": "^7.0.2",
+    "express": "^5.3.0",
+    "helmet": "^9.0.0",
+    "multer": "^2.5.0"
+  }
+}

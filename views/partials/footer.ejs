@@ -1,0 +1,87 @@
+<footer class="site-footer">
+  <div class="container">
+    <div class="footer-grid">
+      <div class="footer-brand">
+        <a class="brand brand--footer" href="/" aria-label="<%= society.name %> — home">
+          <img class="brand-mark" src="/logo.svg" alt="" width="44" height="44">
+          <span class="brand-text">
+            <span class="brand-name"><%= society.name %></span>
+            <span class="brand-sub"><%= society.locality %></span>
+          </span>
+        </a>
+        <p class="footer-local" lang="mr"><%= society.nameLocal %></p>
+        <p class="footer-about">
+          A digital home for our society — official documents, office details and a simple way to keep household records current.
+        </p>
+        <p class="footer-tagline">
+          <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-leaf"></use></svg>
+          <span><span lang="mr"><%= society.taglineLocal %></span> · <%= society.tagline %></span>
+        </p>
+      </div>
+
+      <div class="footer-col">
+        <h2 class="footer-title">Explore</h2>
+        <ul class="footer-links">
+          <li><a href="/">Home</a></li>
+          <li><a href="/#about">About the society</a></li>
+          <li><a href="/#glance">At a glance</a></li>
+          <li><a href="/documents">Society documents</a></li>
+        </ul>
+      </div>
+
+      <div class="footer-col">
+        <h2 class="footer-title"><%= isAuthenticated ? 'For members' : 'Member access' %></h2>
+        <ul class="footer-links">
+          <% if (isAuthenticated) { %>
+          <li><a href="/members">Member directory</a></li>
+          <li><a href="/update">Update your details</a></li>
+          <% if (isAdmin) { %>
+          <li><a href="/admin/parking">Parking &amp; non-occupancy</a></li>
+          <li><a href="/members/new">Add a household</a></li>
+          <% } %>
+          <% } else { %>
+          <li><a href="/login">Resident / Admin login</a></li>
+          <li><a href="/documents">Society documents</a></li>
+          <% } %>
+        </ul>
+      </div>
+
+      <div class="footer-col">
+        <h2 class="footer-title">Society office</h2>
+        <ul class="footer-contact">
+          <li>
+            <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-map-pin"></use></svg>
+            <span><%= society.address %></span>
+          </li>
+          <li>
+            <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-id-card"></use></svg>
+            <span>Reg. no. <%= society.registrationNo %></span>
+          </li>
+          <% if (society.phone) { %>
+          <li>
+            <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-phone"></use></svg>
+            <a href="<%= society.phoneHref %>"><%= society.phone %></a>
+          </li>
+          <% } %>
+          <li>
+            <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-mail"></use></svg>
+            <a href="mailto:<%= society.email %>"><%= society.email %></a>
+          </li>
+          <li>
+            <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-clock"></use></svg>
+            <span>Office hours: <%= society.officeHours %></span>
+          </li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="footer-bottom">
+      <p>© <%= currentYear %> <%= society.name %>. All rights reserved.</p>
+      <p class="footer-bottom-note">Made for our community, with care.</p>
+      <a class="footer-top-link" href="#top">
+        Back to top
+        <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-arrow-up-right"></use></svg>
+      </a>
+    </div>
+  </div>
+</footer>
