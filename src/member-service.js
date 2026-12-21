@@ -351,7 +351,7 @@ class MemberService {
   /**
    * Parking and non-occupancy report for society admins.
    */
-  getParkingReport({ q = '', nonOccupancyOnly = false } = {}) {
+  getParkingReport({ q = '', nonOccupancyOnly = false, hasVehiclesOnly = false } = {}) {
     const conditions = [];
     const params = {};
 
@@ -381,6 +381,10 @@ class MemberService {
 
     if (nonOccupancyOnly) {
       conditions.push('m.self_occupied = 0');
+    }
+
+    if (hasVehiclesOnly) {
+      conditions.push('EXISTS (SELECT 1 FROM vehicles v WHERE v.member_id = m.id)');
     }
 
     const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
@@ -451,7 +455,7 @@ class MemberService {
 
     return {
       rows,
-      filters: { q: search, nonOccupancyOnly: Boolean(nonOccupancyOnly) },
+      filters: { q: search, nonOccupancyOnly: Boolean(nonOccupancyOnly), hasVehiclesOnly: Boolean(hasVehiclesOnly) },
       summary: {
         totalFlats: rows.length,
         total2W,

@@ -90,7 +90,7 @@
       </div>
 
       <div class="filter-panel parking-filter-panel">
-        <form class="parking-filter-form" method="get" action="/admin/parking" role="search">
+        <form class="parking-filter-form" method="get" action="/admin/parking" role="search" data-parking-filter>
           <div class="filter-field filter-field--search">
             <label for="parking-q">Filter by flat, owner or vehicle number</label>
             <div class="input-with-icon">
@@ -108,19 +108,18 @@
           </div>
 
           <label class="parking-toggle-check">
-            <input type="checkbox" name="nonOccupancy" value="1"<%= filters.nonOccupancyOnly ? ' checked' : '' %> data-auto-submit>
+            <input type="checkbox" name="nonOccupancy" value="1"<%= filters.nonOccupancyOnly ? ' checked' : '' %> data-parking-toggle>
             <span>Non-occupancy only</span>
           </label>
 
+          <label class="parking-toggle-check">
+            <input type="checkbox" name="hasVehicles" value="1"<%= filters.hasVehiclesOnly ? ' checked' : '' %> data-parking-toggle>
+            <span>Has vehicles only</span>
+          </label>
+
           <div class="filter-actions">
-            <button class="btn btn-primary" type="submit">
-              <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-search"></use></svg>
-              Apply
-            </button>
-            <% if (filters.q || filters.nonOccupancyOnly) { %>
-            <a class="filter-clear" href="/admin/parking">Clear</a>
-            <% } %>
-            <a class="btn btn-ghost" href="<%= exportUrl %>">
+            <a class="filter-clear" href="/admin/parking" data-parking-clear<%= filters.q || filters.nonOccupancyOnly || filters.hasVehiclesOnly ? '' : ' hidden' %>>Clear</a>
+            <a class="btn btn-ghost btn-sm" href="<%= exportUrl %>">
               <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-download"></use></svg>
               Download report
             </a>
@@ -128,6 +127,7 @@
         </form>
       </div>
 
+      <div id="parking-results" data-parking-results aria-live="polite">
       <% if (report.rows.length > 0) { %>
       <div class="parking-table-card">
         <div class="parking-table-wrap">
@@ -227,86 +227,51 @@
                       </button>
                     </div>
 
-                    <% if (row.vehicles.length > 0) { %>
-                    <div class="parking-edit-list">
-                      <% row.vehicles.forEach((vehicle) => { %>
-                      <div class="parking-vehicle-editor">
-                        <form class="parking-vehicle-form" method="post" action="/admin/parking/vehicles/<%= vehicle.id %>">
-                          <input type="hidden" name="returnQ" value="<%= filters.q %>">
-                          <input type="hidden" name="returnNonOccupancy" value="<%= filters.nonOccupancyOnly ? '1' : '' %>">
-
-                          <div class="field">
-                            <label class="field-label" for="v-type-<%= vehicle.id %>">Type</label>
-                            <select id="v-type-<%= vehicle.id %>" name="type">
-                              <option value="2W"<%= vehicle.type === '2W' ? ' selected' : '' %>>2W</option>
-                              <option value="4W"<%= vehicle.type === '4W' ? ' selected' : '' %>>4W</option>
-                            </select>
-                          </div>
-
-                          <div class="field">
-                            <label class="field-label" for="v-num-<%= vehicle.id %>">Vehicle number</label>
-                            <input
-                              id="v-num-<%= vehicle.id %>"
-                              name="number"
-                              type="text"
-                              value="<%= vehicle.number %>"
-                              maxlength="20"
-                              required
-                            >
-                          </div>
-
-                          <div class="field">
-                            <label class="field-label" for="v-model-<%= vehicle.id %>">Model (optional)</label>
-                            <input
-                              id="v-model-<%= vehicle.id %>"
-                              name="model"
-                              type="text"
-                              value="<%= vehicle.model || '' %>"
-                              maxlength="80"
-                              placeholder="e.g. Honda Activa"
-                            >
-                          </div>
-
-                          <button class="btn btn-primary btn-sm" type="submit">Save</button>
-                        </form>
-                        <form class="parking-vehicle-delete" method="post" action="/admin/parking/vehicles/<%= vehicle.id %>/delete">
-                          <input type="hidden" name="returnQ" value="<%= filters.q %>">
-                          <input type="hidden" name="returnNonOccupancy" value="<%= filters.nonOccupancyOnly ? '1' : '' %>">
-                          <button class="btn btn-ghost btn-sm parking-delete-btn" type="submit" aria-label="Remove vehicle <%= vehicle.number %>" title="Remove vehicle">
-                            <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-trash"></use></svg>
-                          </button>
-                        </form>
-                      </div>
-                      <% }) %>
-                    </div>
-                    <% } else { %>
-                    <p class="parking-edit-empty">No vehicles are currently saved for this flat. Add one below.</p>
-                    <% } %>
-
-                    <form class="parking-add-form" method="post" action="/admin/parking/members/<%= row.id %>/vehicles">
+                    <form class="parking-bulk-form" method="post" action="/admin/parking/members/<%= row.id %>/vehicles/save" data-parking-bulk-save data-panel-id="edit-vehicles-<%= row.id %>">
                       <input type="hidden" name="returnQ" value="<%= filters.q %>">
                       <input type="hidden" name="returnNonOccupancy" value="<%= filters.nonOccupancyOnly ? '1' : '' %>">
-                      <p class="parking-add-label">Add a vehicle for <%= row.flat_no %></p>
-                      <div class="parking-add-grid">
-                        <div class="field">
-                          <label class="field-label" for="add-type-<%= row.id %>">Type</label>
-                          <select id="add-type-<%= row.id %>" name="type">
-                            <option value="2W">2W</option>
-                            <option value="4W" selected>4W</option>
-                          </select>
-                        </div>
-                        <div class="field">
-                          <label class="field-label" for="add-num-<%= row.id %>">Vehicle number</label>
-                          <input id="add-num-<%= row.id %>" name="number" type="text" maxlength="20" placeholder="e.g. MH43 AB 1234" required>
-                        </div>
-                        <div class="field">
-                          <label class="field-label" for="add-model-<%= row.id %>">Model (optional)</label>
-                          <input id="add-model-<%= row.id %>" name="model" type="text" maxlength="80" placeholder="e.g. Tata Nexon">
-                        </div>
-                        <button class="btn btn-soft btn-sm" type="submit">
+
+                      <div class="parking-edit-list" data-parking-vehicle-list>
+                        <% if (row.vehicles.length > 0) { %>
+                          <% row.vehicles.forEach((vehicle, vIdx) => { %>
+                          <div class="parking-vehicle-card" data-parking-vehicle-row>
+                            <div class="parking-vehicle-card-head">
+                              <span class="parking-vehicle-badge" data-parking-vlabel>Vehicle <%= vIdx + 1 %></span>
+                              <button class="btn btn-ghost btn-sm parking-delete-btn parking-compact-btn" type="button" data-parking-remove-row aria-label="Remove vehicle" title="Remove">
+                                <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-trash"></use></svg>
+                              </button>
+                            </div>
+                            <div class="parking-vehicle-controls">
+                              <div class="parking-field parking-field--type">
+                                <label>Type</label>
+                                <select name="type[]">
+                                  <option value="2W"<%= vehicle.type === '2W' ? ' selected' : '' %>>2W</option>
+                                  <option value="4W"<%= vehicle.type === '4W' ? ' selected' : '' %>>4W</option>
+                                </select>
+                              </div>
+                              <div class="parking-field parking-field--num">
+                                <label>Vehicle no.</label>
+                                <input name="number[]" type="text" value="<%= vehicle.number %>" maxlength="16" size="14" required>
+                              </div>
+                              <div class="parking-field parking-field--model">
+                                <label>Model</label>
+                                <input name="model[]" type="text" value="<%= vehicle.model || '' %>" maxlength="60" placeholder="Optional">
+                              </div>
+                            </div>
+                          </div>
+                          <% }) %>
+                        <% } %>
+                      </div>
+
+                      <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px;">
+                        <button class="btn btn-soft btn-sm parking-compact-btn" type="button" data-parking-add-row>
                           <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-plus"></use></svg>
                           Add vehicle
                         </button>
+                        <div style="display: flex; gap: 8px; align-items: center;">
+                          <button class="btn btn-ghost btn-sm parking-compact-btn" type="button" data-edit-close="edit-vehicles-<%= row.id %>">Cancel</button>
+                          <button class="btn btn-primary btn-sm parking-compact-btn" type="submit">Save all</button>
+                        </div>
                       </div>
                     </form>
                   </div>
@@ -329,6 +294,7 @@
         </div>
       </div>
       <% } %>
+      </div>
     </div>
   </section>
 </main>

@@ -89,12 +89,14 @@
               </a>
             </li>
             <% } %>
+            <% if (!isAdmin) { %>
             <li>
               <a href="/complaints">
                 <span class="submenu-icon"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-mail"></use></svg></span>
                 <span><span class="submenu-title">Complaints &amp; Suggestions</span><span class="submenu-desc">Write to the society office</span></span>
               </a>
             </li>
+            <% } %>
             <% if (isAdmin) { %>
             <li>
               <a href="/members/new">

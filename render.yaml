@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: society-app
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: node server.js
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: SEED_DEMO
+        value: "false"
+      - key: ADMIN_USERNAME
+        value: admin
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: RESIDENT_USERNAME
+        value: resident
+      - key: RESIDENT_PASSWORD
+        sync: false
+      - key: SOCIETY_EMAIL
+        value: yamunakrupasociety@gmail.com

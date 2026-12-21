@@ -597,7 +597,8 @@ function createApp(overrides = {}) {
   app.get('/admin/parking', requireAdmin, (req, res) => {
     const q = String(req.query.q || '').trim().slice(0, 80);
     const nonOccupancyOnly = req.query.nonOccupancy === '1';
-    const report = service.getParkingReport({ q, nonOccupancyOnly });
+    const hasVehiclesOnly = req.query.hasVehicles === '1';
+    const report = service.getParkingReport({ q, nonOccupancyOnly, hasVehiclesOnly });
 
     const noticeMap = {
       updated: 'Vehicle details updated in the society register.',
@@ -617,6 +618,7 @@ function createApp(overrides = {}) {
       exportUrl: `/admin/parking/export${buildQuery({
         q: report.filters.q || null,
         nonOccupancy: report.filters.nonOccupancyOnly ? '1' : null,
+        hasVehicles: report.filters.hasVehiclesOnly ? '1' : null,
       })}`,
       notice,
       errorMessage,
@@ -626,7 +628,8 @@ function createApp(overrides = {}) {
   app.get('/admin/parking/export', requireAdmin, (req, res) => {
     const q = String(req.query.q || '').trim().slice(0, 80);
     const nonOccupancyOnly = req.query.nonOccupancy === '1';
-    const report = service.getParkingReport({ q, nonOccupancyOnly });
+    const hasVehiclesOnly = req.query.hasVehicles === '1';
+    const report = service.getParkingReport({ q, nonOccupancyOnly, hasVehiclesOnly });
     const csv = `\uFEFF${buildParkingCsv(report.rows)}`;
 
     activity.log({
@@ -645,6 +648,63 @@ function createApp(overrides = {}) {
     );
     res.setHeader('Cache-Control', 'no-store');
     res.send(csv);
+  });
+
+  app.post('/admin/parking/members/:memberId/vehicles/save', requireAdmin, (req, res, next) => {
+    if (!/^\d+$/.test(req.params.memberId)) return next();
+    const memberId = Number(req.params.memberId);
+    const owner = service.getMember(memberId);
+    if (!owner) return res.status(404).json({ ok: false, error: 'Flat not found.' });
+
+    const rawTypes = req.body?.['type[]'] ?? req.body?.type ?? [];
+    const rawNumbers = req.body?.['number[]'] ?? req.body?.number ?? [];
+    const rawModels = req.body?.['model[]'] ?? req.body?.model ?? [];
+
+    const types = Array.isArray(rawTypes) ? rawTypes : [rawTypes];
+    const numbers = Array.isArray(rawNumbers) ? rawNumbers : [rawNumbers];
+    const models = Array.isArray(rawModels) ? rawModels : [rawModels];
+
+    const vehicles = [];
+    for (let i = 0; i < numbers.length; i += 1) {
+      const num = oneLine(numbers[i] || '').toUpperCase().slice(0, 20);
+      if (!num) continue;
+      const type = oneLine(types[i] || '4W').toUpperCase();
+      if (!VEHICLE_TYPES.includes(type)) {
+        return res.status(422).json({ ok: false, error: 'Vehicle type must be 2W or 4W.' });
+      }
+      const model = oneLine(models[i] || '').slice(0, 80) || null;
+      vehicles.push({ type, model, number: num });
+    }
+
+    const now = new Date().toISOString();
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      db.prepare('DELETE FROM vehicles WHERE member_id = ?').run(memberId);
+      const insert = db.prepare('INSERT INTO vehicles (member_id, type, model, number, position) VALUES (?, ?, ?, ?, ?)');
+      vehicles.forEach((v, idx) => insert.run(memberId, v.type, v.model, v.number, idx));
+      db.prepare('UPDATE members SET updated_at = ? WHERE id = ?').run(now, memberId);
+      db.exec('COMMIT');
+    } catch (err) {
+      try { db.exec('ROLLBACK'); } catch {}
+      throw err;
+    }
+
+    activity.log({
+      user: req.user,
+      action: 'VEHICLE_UPDATE',
+      flatNo: owner.flat_no,
+      targetType: 'member',
+      targetLabel: owner.flat_no,
+      details: `Saved ${vehicles.length} vehicle(s)`,
+    });
+
+    if (req.accepts('json') && !req.accepts('html')) {
+      return res.json({ ok: true, count: vehicles.length });
+    }
+    if (req.headers['x-requested-with'] === 'fetch') {
+      return res.json({ ok: true, count: vehicles.length });
+    }
+    return res.redirect(303, parkingRedirectUrl(req.body, { notice: 'updated' }));
   });
 
   app.post('/admin/parking/vehicles/:vehicleId', requireAdmin, (req, res, next) => {
@@ -761,21 +821,8 @@ function createApp(overrides = {}) {
   });
 
   // ---------------------------------------------------------------------------
-  // Admin: Import / Export members (bulk CSV insert)
+  // Admin: Import / Export members (inline on /members)
   // ---------------------------------------------------------------------------
-  app.get('/admin/import-export', requireAdmin, (req, res) => {
-    const stats = service.getStats();
-    res.render('admin/import-export', {
-      pageTitle: 'Import & Export Members',
-      metaDescription: `Bulk import or export household records for ${config.society.name}.`,
-      activeNav: 'import-export',
-      bodyClass: 'page-admin-tools',
-      stats,
-      importResult: null,
-      uploadError: null,
-    });
-  });
-
   app.get('/admin/members/export', requireAdmin, (req, res) => {
     const members = service.listAllForExport();
     const csv = `\uFEFF${buildMembersCsv(members)}`;
@@ -810,29 +857,12 @@ function createApp(overrides = {}) {
   });
 
   app.post('/admin/members/import', requireAdmin, parseCsvUpload, (req, res) => {
-    const stats = service.getStats();
     if (req.csvUploadError) {
-      return res.status(400).render('admin/import-export', {
-        pageTitle: 'Import & Export Members',
-        metaDescription: `Bulk import or export household records for ${config.society.name}.`,
-        activeNav: 'import-export',
-        bodyClass: 'page-admin-tools',
-        stats,
-        importResult: null,
-        uploadError: req.csvUploadError,
-      });
+      return res.redirect(303, `/members?importError=${encodeURIComponent(req.csvUploadError)}`);
     }
 
     if (!req.file || !req.file.buffer || req.file.buffer.length === 0) {
-      return res.status(400).render('admin/import-export', {
-        pageTitle: 'Import & Export Members',
-        metaDescription: `Bulk import or export household records for ${config.society.name}.`,
-        activeNav: 'import-export',
-        bodyClass: 'page-admin-tools',
-        stats,
-        importResult: null,
-        uploadError: 'Please choose a CSV file to import.',
-      });
+      return res.redirect(303, `/members?importError=${encodeURIComponent('Please choose a CSV file to import.')}`);
     }
 
     const csvText = req.file.buffer.toString('utf8');
@@ -846,15 +876,7 @@ function createApp(overrides = {}) {
       details: `Inserted ${importResult.inserted}, skipped ${importResult.skipped}`,
     });
 
-    return res.render('admin/import-export', {
-      pageTitle: 'Import & Export Members',
-      metaDescription: `Bulk import or export household records for ${config.society.name}.`,
-      activeNav: 'import-export',
-      bodyClass: 'page-admin-tools',
-      stats: service.getStats(),
-      importResult,
-      uploadError: null,
-    });
+    return res.redirect(303, `/members?imported=${importResult.inserted}&skipped=${importResult.skipped}`);
   });
 
   // ---------------------------------------------------------------------------
@@ -960,6 +982,9 @@ function createApp(overrides = {}) {
       nextUrl: result.page < result.totalPages ? pageHref(result.page + 1) : null,
       resetUrl: '/members',
       deleted: req.query.deleted === '1' ? 1 : Number.parseInt(req.query.deleted, 10) || 0,
+      imported: req.query.imported !== undefined ? Number.parseInt(req.query.imported, 10) || 0 : null,
+      skipped: Number.parseInt(req.query.skipped, 10) || 0,
+      importError: req.query.importError ? oneLine(req.query.importError).slice(0, 180) : null,
     });
   });
 

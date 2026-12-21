@@ -474,32 +474,209 @@
     });
   }
 
-  document.querySelectorAll('[data-edit-toggle]').forEach((button) => {
-    button.addEventListener('click', () => {
-      const targetId = button.getAttribute('data-edit-toggle');
-      const row = targetId ? document.getElementById(targetId) : null;
-      if (!row) return;
-      const willOpen = row.hidden;
-      row.hidden = !willOpen;
-      button.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
-      if (willOpen) {
-        const firstInput = row.querySelector('input[name="number"]');
-        if (firstInput) firstInput.focus();
+  // -------------------------------------------------------------------------
+  // In-place parking filter (non-occupancy checkbox & search)
+  // -------------------------------------------------------------------------
+  const parkingFilterForm = document.querySelector('[data-parking-filter]');
+  const parkingResults = document.querySelector('[data-parking-results]');
+  const parkingClearLink = document.querySelector('[data-parking-clear]');
+
+  if (parkingFilterForm && parkingResults) {
+    let parkingController = null;
+    let parkingTimer = null;
+
+    function parkingUrl() {
+      const params = new URLSearchParams();
+      const data = new FormData(parkingFilterForm);
+      for (const [key, value] of data.entries()) {
+        const text = String(value).trim();
+        if (text) params.append(key, text);
+      }
+      const query = params.toString();
+      const action = parkingFilterForm.getAttribute('action') || window.location.pathname;
+      return query ? `${action}?${query}` : action;
+    }
+
+    async function refreshParking(url) {
+      if (parkingController) parkingController.abort();
+      const controller = new AbortController();
+      parkingController = controller;
+      parkingResults.classList.add('is-loading');
+
+      try {
+        const response = await fetch(url, {
+          headers: { Accept: 'text/html' },
+          credentials: 'same-origin',
+          signal: controller.signal,
+        });
+        if (!response.ok) throw new Error('Parking filter failed');
+        const html = await response.text();
+        if (controller !== parkingController) return;
+        const doc = new DOMParser().parseFromString(html, 'text/html');
+        const nextResults = doc.querySelector('[data-parking-results]');
+        if (nextResults) parkingResults.innerHTML = nextResults.innerHTML;
+        if (parkingClearLink) {
+          const nextClear = doc.querySelector('[data-parking-clear]');
+          parkingClearLink.hidden = !nextClear || nextClear.hidden;
+        }
+        window.history.replaceState({}, '', url);
+      } catch (err) {
+        if (err && err.name === 'AbortError') return;
+        window.location.assign(url);
+      } finally {
+        if (controller === parkingController) {
+          parkingResults.classList.remove('is-loading');
+          parkingController = null;
+        }
+      }
+    }
+
+    parkingFilterForm.addEventListener('change', (event) => {
+      if (event.target && event.target.matches('[data-parking-toggle]')) {
+        refreshParking(parkingUrl());
       }
     });
+
+    const parkingSearchInput = parkingFilterForm.querySelector('input[name="q"]');
+    if (parkingSearchInput) {
+      parkingSearchInput.addEventListener('input', () => {
+        window.clearTimeout(parkingTimer);
+        parkingTimer = window.setTimeout(() => refreshParking(parkingUrl()), 180);
+      });
+    }
+
+    parkingFilterForm.addEventListener('submit', (event) => {
+      event.preventDefault();
+      refreshParking(parkingUrl());
+    });
+  }
+
+  document.addEventListener('click', (event) => {
+    const addBtn = event.target instanceof Element ? event.target.closest('[data-parking-add-row]') : null;
+    if (addBtn) {
+      const form = addBtn.closest('[data-parking-bulk-save]');
+      const list = form ? form.querySelector('[data-parking-vehicle-list]') : null;
+      if (!list) return;
+      const count = list.querySelectorAll('[data-parking-vehicle-row]').length + 1;
+      const card = document.createElement('div');
+      card.className = 'parking-vehicle-card';
+      card.setAttribute('data-parking-vehicle-row', '');
+      card.innerHTML = `
+        <div class="parking-vehicle-card-head">
+          <span class="parking-vehicle-badge" data-parking-vlabel>Vehicle ${count}</span>
+          <button class="btn btn-ghost btn-sm parking-delete-btn parking-compact-btn" type="button" data-parking-remove-row aria-label="Remove vehicle" title="Remove">
+            <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-trash"></use></svg>
+          </button>
+        </div>
+        <div class="parking-vehicle-controls">
+          <div class="parking-field parking-field--type">
+            <label>Type</label>
+            <select name="type[]">
+              <option value="2W">2W</option>
+              <option value="4W" selected>4W</option>
+            </select>
+          </div>
+          <div class="parking-field parking-field--num">
+            <label>Vehicle no.</label>
+            <input name="number[]" type="text" maxlength="16" size="14" placeholder="MH43 AB 1234" required>
+          </div>
+          <div class="parking-field parking-field--model">
+            <label>Model</label>
+            <input name="model[]" type="text" maxlength="60" placeholder="Optional">
+          </div>
+        </div>
+      `;
+      list.appendChild(card);
+      const firstInput = card.querySelector('input[name="number[]"]');
+      if (firstInput) firstInput.focus();
+      return;
+    }
+
+    const removeBtn = event.target instanceof Element ? event.target.closest('[data-parking-remove-row]') : null;
+    if (removeBtn) {
+      const row = removeBtn.closest('[data-parking-vehicle-row]');
+      const list = removeBtn.closest('[data-parking-vehicle-list]');
+      if (row) row.remove();
+      if (list) {
+        list.querySelectorAll('[data-parking-vlabel]').forEach((label, idx) => {
+          label.textContent = `Vehicle ${idx + 1}`;
+        });
+      }
+    }
   });
 
-  document.querySelectorAll('[data-edit-close]').forEach((button) => {
-    button.addEventListener('click', () => {
-      const targetId = button.getAttribute('data-edit-close');
-      const row = targetId ? document.getElementById(targetId) : null;
-      if (!row) return;
-      row.hidden = true;
-      const toggle = document.querySelector(`[data-edit-toggle="${targetId}"]`);
-      if (toggle) {
-        toggle.setAttribute('aria-expanded', 'false');
-        toggle.focus();
+  document.addEventListener('submit', async (event) => {
+    const form = event.target;
+    if (!(form instanceof HTMLFormElement) || !form.matches('[data-parking-bulk-save]')) return;
+    event.preventDefault();
+    const submitBtn = form.querySelector('button[type="submit"]');
+    if (submitBtn) submitBtn.disabled = true;
+
+    try {
+      const body = new URLSearchParams(new FormData(form));
+      const res = await fetch(form.action, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
+          Accept: 'application/json',
+          'X-Requested-With': 'fetch',
+        },
+        body: body.toString(),
+        credentials: 'same-origin',
+      });
+      const json = await res.json();
+      if (!res.ok || !json.ok) throw new Error(json.error || 'Could not save vehicles');
+
+      const panelId = form.getAttribute('data-panel-id');
+      const panel = panelId ? document.getElementById(panelId) : null;
+      if (panel) panel.hidden = true;
+
+      if (parkingResults) {
+        const refreshRes = await fetch(window.location.href, {
+          headers: { Accept: 'text/html' },
+          credentials: 'same-origin',
+        });
+        if (refreshRes.ok) {
+          const html = await refreshRes.text();
+          const doc = new DOMParser().parseFromString(html, 'text/html');
+          const nextResults = doc.querySelector('[data-parking-results]');
+          if (nextResults) parkingResults.innerHTML = nextResults.innerHTML;
+        }
       }
-    });
+      showToast('Vehicles saved.');
+    } catch (err) {
+      showToast(err.message || 'Could not save vehicles.', 3200);
+    } finally {
+      if (submitBtn) submitBtn.disabled = false;
+    }
+  });
+
+  document.addEventListener('click', (event) => {
+    const button = event.target instanceof Element ? event.target.closest('[data-edit-toggle]') : null;
+    if (!button) return;
+    const targetId = button.getAttribute('data-edit-toggle');
+    const row = targetId ? document.getElementById(targetId) : null;
+    if (!row) return;
+    const willOpen = row.hidden;
+    row.hidden = !willOpen;
+    button.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+    if (willOpen) {
+      const firstInput = row.querySelector('input[name="number"]');
+      if (firstInput) firstInput.focus();
+    }
+  });
+
+  document.addEventListener('click', (event) => {
+    const button = event.target instanceof Element ? event.target.closest('[data-edit-close]') : null;
+    if (!button) return;
+    const targetId = button.getAttribute('data-edit-close');
+    const row = targetId ? document.getElementById(targetId) : null;
+    if (!row) return;
+    row.hidden = true;
+    const toggle = document.querySelector(`[data-edit-toggle="${targetId}"]`);
+    if (toggle) {
+      toggle.setAttribute('aria-expanded', 'false');
+      toggle.focus();
+    }
   });
 })();

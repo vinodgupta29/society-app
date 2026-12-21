@@ -7133,6 +7133,150 @@ ol {
   overflow-x: auto;
 }
 
+.parking-vehicle-card {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--paper);
+}
+
+.parking-vehicle-card--add {
+  border-style: dashed;
+  background: rgba(255, 255, 255, 0.7);
+}
+
+.parking-vehicle-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.parking-vehicle-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--sage-soft);
+  color: var(--forest-950);
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.parking-vehicle-badge--add {
+  background: var(--cream-deep);
+}
+
+.parking-vehicle-current {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.parking-vehicle-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.parking-field {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.parking-field label {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.parking-field input,
+.parking-field select {
+  height: 34px;
+  padding: 4px 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--paper);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  box-sizing: border-box;
+}
+
+.parking-field--type select {
+  width: 68px;
+}
+
+.parking-field--num input {
+  width: 142px;
+  text-transform: uppercase;
+}
+
+.parking-field--model input {
+  width: 170px;
+}
+
+.parking-vehicle-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.parking-compact-btn {
+  height: 34px;
+  min-height: 34px;
+  padding: 0 12px;
+  font-size: 12.5px;
+}
+
+@media (max-width: 720px) {
+  .parking-table thead th,
+  .parking-table tbody td {
+    padding: 8px 6px;
+    font-size: 12px;
+  }
+
+  .parking-owner-name {
+    font-size: 11px;
+  }
+
+  .parking-table .col-actions .btn span {
+    display: none;
+  }
+
+  .parking-edit-panel {
+    padding: 10px;
+  }
+
+  .parking-vehicle-controls {
+    display: grid;
+    grid-template-columns: 68px minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .parking-field--type select,
+  .parking-field--num input,
+  .parking-field--model input {
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .parking-field--model {
+    grid-column: 1 / -1;
+  }
+
+  .parking-vehicle-actions {
+    grid-column: 1 / -1;
+    justify-content: flex-end;
+  }
+}
+
 .parking-table {
   width: 100%;
   border-collapse: collapse;

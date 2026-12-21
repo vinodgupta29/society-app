@@ -48,6 +48,21 @@
         </div>
       </div>
       <% } %>
+      <% if (typeof imported !== 'undefined' && imported !== null) { %>
+      <div class="alert alert--success" role="status">
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-check-circle"></use></svg>
+        <div>
+          <strong>CSV import complete.</strong>
+          <p>Imported <%= imported %> <%= imported === 1 ? 'Flat' : 'Flats' %><% if (skipped > 0) { %> · Skipped <%= skipped %><% } %>.</p>
+        </div>
+      </div>
+      <% } %>
+      <% if (typeof importError !== 'undefined' && importError) { %>
+      <div class="alert alert--error" role="alert">
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-alert-circle"></use></svg>
+        <div><strong>Import failed.</strong><p><%= importError %></p></div>
+      </div>
+      <% } %>
       <div class="filter-panel" id="find">
         <form class="filter-form" method="get" action="/members" role="search" aria-label="Search member directory" data-directory-search>
           <% if (view === 'list') { %>
