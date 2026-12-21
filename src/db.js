@@ -79,6 +79,7 @@ const SCHEMA = `
     password_hash TEXT NOT NULL,
     role TEXT NOT NULL CHECK (role IN ('admin', 'resident')),
     display_name TEXT NOT NULL,
+    member_id INTEGER REFERENCES members(id) ON DELETE SET NULL,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
   );
@@ -92,6 +93,22 @@ const SCHEMA = `
 
   CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
   CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions(expires_at);
+
+  CREATE TABLE IF NOT EXISTS activity_logs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    username TEXT,
+    role TEXT,
+    flat_no TEXT,
+    action TEXT NOT NULL,
+    target_type TEXT,
+    target_label TEXT,
+    details TEXT,
+    created_at TEXT NOT NULL
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_activity_created ON activity_logs(created_at DESC, id DESC);
+  CREATE INDEX IF NOT EXISTS idx_activity_action ON activity_logs(action);
 `;
 
 function openDatabase(dbPath) {
@@ -107,6 +124,20 @@ function openDatabase(dbPath) {
     db.exec('PRAGMA synchronous = NORMAL;');
   }
   db.exec(SCHEMA);
+  const userCols = db.prepare('PRAGMA table_info(users)').all();
+  if (!userCols.some((col) => col.name === 'member_id')) {
+    db.exec('ALTER TABLE users ADD COLUMN member_id INTEGER REFERENCES members(id) ON DELETE SET NULL;');
+  }
+  const memberCols = db.prepare('PRAGMA table_info(members)').all();
+  if (!memberCols.some((col) => col.name === 'salutation')) {
+    db.exec('ALTER TABLE members ADD COLUMN salutation TEXT;');
+  }
+  if (!memberCols.some((col) => col.name === 'joint_owner_salutation')) {
+    db.exec('ALTER TABLE members ADD COLUMN joint_owner_salutation TEXT;');
+  }
+  if (!memberCols.some((col) => col.name === 'joint_owner_name')) {
+    db.exec('ALTER TABLE members ADD COLUMN joint_owner_name TEXT;');
+  }
   return db;
 }
 

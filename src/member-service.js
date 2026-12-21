@@ -1,6 +1,17 @@
 const crypto = require('node:crypto');
 const { withTransaction } = require('./db');
-const { normalizeFlatNo, normalizePhone, compactFlat } = require('./normalize');
+const {
+  normalizeFlatNo,
+  normalizePhone,
+  compactFlat,
+  normalizeEmail,
+  isValidMobile,
+  isValidEmail,
+  isValidDateOnly,
+  oneLine,
+  cleanText,
+} = require('./normalize');
+const { BLOOD_GROUPS } = require('./constants');
 
 class DuplicateFlatError extends Error {
   constructor(flatNo) {
@@ -57,7 +68,7 @@ class MemberService {
   /**
    * Paginated directory query. Filter values are always bound as parameters.
    */
-  listMembers({ q = '', occupancy = '', blood = '', page = 1, pageSize = 8 } = {}) {
+  listMembers({ q = '', wing = '', occupancy = '', blood = '', page = 1, pageSize = 8 } = {}) {
     const conditions = [];
     const params = {};
 
@@ -82,6 +93,12 @@ class MemberService {
       }
 
       conditions.push(`(${searchConditions.join(' OR ')})`);
+    }
+
+    const cleanWing = String(wing || '').trim().toUpperCase();
+    if (cleanWing === 'A' || cleanWing === 'B') {
+      params.wingPrefix = `${cleanWing}%`;
+      conditions.push(`${COMPACT_FLAT_SQL} LIKE :wingPrefix`);
     }
 
     if (occupancy === 'self') conditions.push('m.self_occupied = 1');
@@ -124,7 +141,7 @@ class MemberService {
       page: safePage,
       pageSize,
       totalPages,
-      filters: { q: search, occupancy, blood },
+      filters: { q: search, wing: cleanWing === 'A' || cleanWing === 'B' ? cleanWing : '', occupancy, blood },
     };
   }
 
@@ -496,6 +513,248 @@ class MemberService {
       return true;
     });
   }
+
+  deleteMember(id) {
+    const existing = this.getMember(id);
+    if (!existing) return null;
+
+    const photos = [];
+    if (existing.photo) photos.push(existing.photo);
+    (existing.family || []).forEach((relative) => {
+      if (relative.photo) photos.push(relative.photo);
+    });
+
+    this.db.prepare('DELETE FROM members WHERE id = ?').run(existing.id);
+    return { member: existing, photos };
+  }
+
+  listAllForExport() {
+    const memberRows = this.db
+      .prepare('SELECT * FROM members ORDER BY flat_no COLLATE NOCASE ASC, id ASC')
+      .all();
+    return memberRows.map((row) => this._hydrateMember(row));
+  }
+
+  bulkImportMembers(csvText) {
+    const rows = parseCsv(csvText);
+    if (rows.length < 2) {
+      return {
+        inserted: 0,
+        skipped: 0,
+        errors: [{ row: 1, flatNo: '', message: 'CSV file must contain a header row and at least one member row.' }],
+      };
+    }
+
+    const headers = rows[0].map((header) => normalizeCsvHeader(header));
+    const colIndex = (...aliases) => {
+      for (const alias of aliases) {
+        const idx = headers.indexOf(normalizeCsvHeader(alias));
+        if (idx !== -1) return idx;
+      }
+      return -1;
+    };
+
+    const idxFlat = colIndex('flat_no', 'flat', 'flat no', 'flatno');
+    const idxName = colIndex('name', 'full_name', 'owner_name', 'owner');
+    const idxMobile = colIndex('mobile', 'phone', 'contact');
+    const idxSelf = colIndex('self_occupied', 'self occupied', 'selfoccupied');
+    const idxNonOcc = colIndex('non-occupancy', 'non_occupancy', 'non occupancy', 'nonoccupancy');
+    const idxWhatsapp = colIndex('whatsapp', 'whatsapp_no');
+    const idxEmail = colIndex('email', 'email_id');
+    const idxOccupation = colIndex('occupation', 'profession');
+    const idxDob = colIndex('dob', 'date_of_birth');
+    const idxBlood = colIndex('blood_group', 'blood group', 'blood');
+    const idxCareOf = colIndex('care_of', 'c/o', 'care of');
+    const idxAddress = colIndex('address', 'residential_address');
+    const idxVehicles = colIndex('vehicles', 'vehicle_numbers', 'vehicle numbers');
+    const idx2W = colIndex('2w_numbers', 'vehicle_number_2w', '2w');
+    const idx4W = colIndex('4w_numbers', 'vehicle_number_4w', '4w');
+
+    if (idxFlat === -1 || idxName === -1 || idxMobile === -1) {
+      return {
+        inserted: 0,
+        skipped: rows.length - 1,
+        errors: [
+          {
+            row: 1,
+            flatNo: '',
+            message: 'Missing required columns. Include at least: flat_no, name, mobile.',
+          },
+        ],
+      };
+    }
+
+    const cell = (row, idx) => (idx >= 0 && idx < row.length ? String(row[idx] ?? '').trim() : '');
+    let inserted = 0;
+    let skipped = 0;
+    const errors = [];
+
+    for (let i = 1; i < rows.length; i += 1) {
+      const row = rows[i];
+      const lineNo = i + 1;
+      if (row.every((value) => String(value ?? '').trim() === '')) continue;
+
+      const flatNo = normalizeFlatNo(cell(row, idxFlat));
+      const name = oneLine(cell(row, idxName)).slice(0, 100);
+      const rawMobile = cell(row, idxMobile);
+      const mobile = normalizePhone(rawMobile);
+
+      if (!flatNo || !/^[A-Z0-9][A-Z0-9\-/ ]*$/.test(flatNo) || flatNo.length > 20) {
+        skipped += 1;
+        errors.push({ row: lineNo, flatNo, message: 'Invalid or missing flat number.' });
+        continue;
+      }
+      if (!name) {
+        skipped += 1;
+        errors.push({ row: lineNo, flatNo, message: 'Member name is required.' });
+        continue;
+      }
+      if (!isValidMobile(mobile)) {
+        skipped += 1;
+        errors.push({ row: lineNo, flatNo, message: `Invalid 10-digit mobile number (${rawMobile || 'blank'}).` });
+        continue;
+      }
+      if (this.isFlatTaken(flatNo)) {
+        skipped += 1;
+        errors.push({ row: lineNo, flatNo, message: `Flat ${flatNo} already exists.` });
+        continue;
+      }
+
+      let selfOccupied = 0;
+      if (idxSelf !== -1) {
+        const val = cell(row, idxSelf).trim().toLowerCase();
+        selfOccupied = ['yes', 'true', '1', 'y', 'owner'].includes(val) ? 1 : 0;
+      } else if (idxNonOcc !== -1 && cell(row, idxNonOcc) !== '') {
+        const val = cell(row, idxNonOcc).trim().toLowerCase();
+        selfOccupied = ['yes', 'true', '1', 'y'].includes(val) ? 0 : 1;
+      }
+
+      const rawWhatsapp = cell(row, idxWhatsapp);
+      const whatsapp = rawWhatsapp ? normalizePhone(rawWhatsapp) : null;
+      const email = normalizeEmail(cell(row, idxEmail)) || null;
+      const occupation = oneLine(cell(row, idxOccupation)).slice(0, 100) || null;
+      const dobRaw = oneLine(cell(row, idxDob));
+      const dob = dobRaw && isValidDateOnly(dobRaw) ? dobRaw : null;
+      const bloodRaw = oneLine(cell(row, idxBlood)).toUpperCase();
+      const bloodGroup = BLOOD_GROUPS.includes(bloodRaw) ? bloodRaw : null;
+      const careOf = oneLine(cell(row, idxCareOf)).slice(0, 150) || null;
+      const address = cleanText(cell(row, idxAddress)).slice(0, 300) || null;
+
+      if (email && !isValidEmail(email)) {
+        skipped += 1;
+        errors.push({ row: lineNo, flatNo, message: `Invalid email address (${email}).` });
+        continue;
+      }
+
+      const vehicles = [];
+      const addParsedVehicle = (entry, fallbackType = '4W') => {
+        const text = oneLine(entry);
+        if (!text) return;
+        const match = /^(2W|4W)\s*:\s*(.+)$/i.exec(text);
+        const type = match ? match[1].toUpperCase() : fallbackType;
+        const number = oneLine(match ? match[2] : text).toUpperCase().slice(0, 20);
+        if (number) vehicles.push({ type, model: null, number });
+      };
+
+      const rawVehicles = cell(row, idxVehicles);
+      if (rawVehicles) {
+        rawVehicles.split(/[|;]/).forEach((entry) => addParsedVehicle(entry, '4W'));
+      } else {
+        const raw2W = cell(row, idx2W);
+        const raw4W = cell(row, idx4W);
+        if (raw2W && !/^\d+$/.test(raw2W)) {
+          raw2W.split(/[|;]/).forEach((entry) => addParsedVehicle(entry, '2W'));
+        }
+        if (raw4W && !/^\d+$/.test(raw4W)) {
+          raw4W.split(/[|;]/).forEach((entry) => addParsedVehicle(entry, '4W'));
+        }
+      }
+
+      try {
+        this.createMember({
+          flat_no: flatNo,
+          self_occupied: selfOccupied,
+          photo: null,
+          name,
+          address,
+          care_of: careOf,
+          mobile,
+          whatsapp: whatsapp && isValidMobile(whatsapp) ? whatsapp : null,
+          email,
+          occupation,
+          dob,
+          blood_group: bloodGroup,
+          family: [],
+          vehicles: vehicles.slice(0, 10),
+        });
+        inserted += 1;
+      } catch (error) {
+        skipped += 1;
+        errors.push({ row: lineNo, flatNo, message: error.message || 'Could not insert row.' });
+      }
+    }
+
+    return { inserted, skipped, errors };
+  }
+}
+
+function normalizeCsvHeader(value) {
+  return String(value ?? '')
+    .replace(/^\uFEFF/, '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '');
+}
+
+/**
+ * RFC 4180 CSV parser supporting quoted fields, embedded commas and CRLF/LF.
+ */
+function parseCsv(text) {
+  const input = String(text ?? '').replace(/^\uFEFF/, '');
+  const rows = [];
+  let row = [];
+  let field = '';
+  let inQuotes = false;
+
+  for (let i = 0; i < input.length; i += 1) {
+    const ch = input[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (input[i + 1] === '"') {
+          field += '"';
+          i += 1;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        field += ch;
+      }
+    } else if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ',') {
+      row.push(field);
+      field = '';
+    } else if (ch === '\r') {
+      if (input[i + 1] === '\n') i += 1;
+      row.push(field);
+      rows.push(row);
+      row = [];
+      field = '';
+    } else if (ch === '\n') {
+      row.push(field);
+      rows.push(row);
+      row = [];
+      field = '';
+    } else {
+      field += ch;
+    }
+  }
+
+  if (field.length > 0 || row.length > 0) {
+    row.push(field);
+    rows.push(row);
+  }
+  return rows;
 }
 
 function csvCell(value) {
@@ -543,4 +802,85 @@ function buildParkingCsv(rows = []) {
   return `${lines.join('\r\n')}\r\n`;
 }
 
-module.exports = { MemberService, DuplicateFlatError, buildParkingCsv };
+function buildMembersCsv(members = []) {
+  const header = [
+    'flat_no',
+    'self_occupied',
+    'name',
+    'mobile',
+    'whatsapp',
+    'email',
+    'occupation',
+    'dob',
+    'blood_group',
+    'care_of',
+    'address',
+    'vehicles',
+  ];
+  const lines = [header.map(csvCell).join(',')];
+
+  members.forEach((member) => {
+    const vehicles = (member.vehicles || []).map((v) => `${v.type}:${v.number}`).join('; ');
+    lines.push(
+      [
+        member.flat_no,
+        member.self_occupied ? 'Yes' : 'No',
+        member.name,
+        member.mobile,
+        member.whatsapp || '',
+        member.email || '',
+        member.occupation || '',
+        member.dob || '',
+        member.blood_group || '',
+        member.care_of || '',
+        member.address || '',
+        vehicles,
+      ]
+        .map(csvCell)
+        .join(','),
+    );
+  });
+
+  return `${lines.join('\r\n')}\r\n`;
+}
+
+function buildMembersImportTemplateCsv() {
+  const header = [
+    'flat_no',
+    'self_occupied',
+    'name',
+    'mobile',
+    'whatsapp',
+    'email',
+    'occupation',
+    'dob',
+    'blood_group',
+    'care_of',
+    'address',
+    'vehicles',
+  ];
+  const sample1 = [
+    'E-101',
+    'Yes',
+    'Sample Resident',
+    '9876543210',
+    '9876543210',
+    'sample@example.com',
+    'Engineer',
+    '1985-05-15',
+    'O+',
+    'Shri Sample Parent',
+    'E-101, Yamuna Krupa CHS, Sector 20, Airoli, Navi Mumbai 400708',
+    '4W:MH43 AB 1234; 2W:MH43 CD 5678',
+  ];
+  return `${[header, sample1].map((line) => line.map(csvCell).join(',')).join('\r\n')}\r\n`;
+}
+
+module.exports = {
+  MemberService,
+  DuplicateFlatError,
+  buildParkingCsv,
+  buildMembersCsv,
+  buildMembersImportTemplateCsv,
+  parseCsv,
+};

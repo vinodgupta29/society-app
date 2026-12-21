@@ -5,14 +5,14 @@
       <span class="topbar-note-long">The digital noticeboard for <%= society.name %></span>
       <span class="topbar-note-short">Your society, online</span>
     </p>
-    <% if (isAuthenticated) { %>
+    <% if (isAuthenticated && !isAdmin) { %>
     <a class="topbar-link" href="/update">
       Update your household details
       <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-arrow-right"></use></svg>
     </a>
-    <% } else { %>
-    <a class="topbar-link" href="/documents">
-      View society documents
+    <% } else if (!isAuthenticated) { %>
+    <a class="topbar-link" href="/login">
+      Resident &amp; Admin portal
       <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-arrow-right"></use></svg>
     </a>
     <% } %>
@@ -41,7 +41,7 @@
           <a class="nav-link<%= activeNav === 'home' ? ' is-current' : '' %>" href="/"<%- activeNav === 'home' ? ' aria-current="page"' : '' %>>Home</a>
         </li>
         <li class="has-submenu" data-submenu>
-          <button class="nav-link submenu-toggle" type="button" aria-expanded="false" aria-controls="submenu-society">
+          <button class="nav-link submenu-toggle<%= activeNav === 'documents' ? ' is-current' : '' %>" type="button" aria-expanded="false" aria-controls="submenu-society">
             Society
             <svg class="icon icon--sm submenu-chevron" aria-hidden="true"><use href="/icons.svg#i-chevron-down"></use></svg>
           </button>
@@ -58,14 +58,19 @@
                 <span><span class="submenu-title">At a glance</span><span class="submenu-desc">Office hours, contact and location</span></span>
               </a>
             </li>
+            <% if (isAuthenticated) { %>
+            <li>
+              <a href="/documents">
+                <span class="submenu-icon"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-file-text"></use></svg></span>
+                <span><span class="submenu-title">Society documents</span><span class="submenu-desc">View and download official records</span></span>
+              </a>
+            </li>
+            <% } %>
           </ul>
-        </li>
-        <li>
-          <a class="nav-link<%= activeNav === 'documents' ? ' is-current' : '' %>" href="/documents"<%- activeNav === 'documents' ? ' aria-current="page"' : '' %>>Documents</a>
         </li>
         <% if (isAuthenticated) { %>
         <li class="has-submenu" data-submenu>
-          <button class="nav-link submenu-toggle<%= ['members', 'update'].includes(activeNav) ? ' is-current' : '' %>" type="button" aria-expanded="false" aria-controls="submenu-members">
+          <button class="nav-link submenu-toggle<%= ['members', 'update', 'import-export'].includes(activeNav) ? ' is-current' : '' %>" type="button" aria-expanded="false" aria-controls="submenu-members">
             Members
             <svg class="icon icon--sm submenu-chevron" aria-hidden="true"><use href="/icons.svg#i-chevron-down"></use></svg>
           </button>
@@ -76,12 +81,14 @@
                 <span><span class="submenu-title">Member directory</span><span class="submenu-desc">Browse registered households</span></span>
               </a>
             </li>
+            <% if (!isAdmin) { %>
             <li>
               <a href="/update">
                 <span class="submenu-icon"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-edit"></use></svg></span>
-                <span><span class="submenu-title">Update your details</span><span class="submenu-desc">Keep your family record current</span></span>
+                <span><span class="submenu-title">Update your details</span><span class="submenu-desc"><%= currentUser.flatNo ? `Update Flat ${currentUser.flatNo}` : 'Keep your family record current' %></span></span>
               </a>
             </li>
+            <% } %>
             <% if (isAdmin) { %>
             <li>
               <a href="/members/new">
@@ -94,8 +101,25 @@
         </li>
         <% } %>
         <% if (isAdmin) { %>
-        <li>
-          <a class="nav-link<%= activeNav === 'parking' ? ' is-current' : '' %>" href="/admin/parking"<%- activeNav === 'parking' ? ' aria-current="page"' : '' %>>Parking</a>
+        <li class="has-submenu" data-submenu>
+          <button class="nav-link submenu-toggle<%= ['parking', 'activity'].includes(activeNav) ? ' is-current' : '' %>" type="button" aria-expanded="false" aria-controls="submenu-settings">
+            Settings
+            <svg class="icon icon--sm submenu-chevron" aria-hidden="true"><use href="/icons.svg#i-chevron-down"></use></svg>
+          </button>
+          <ul class="submenu" id="submenu-settings">
+            <li>
+              <a href="/admin/parking">
+                <span class="submenu-icon"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-car"></use></svg></span>
+                <span><span class="submenu-title">Parking</span><span class="submenu-desc">Vehicle records &amp; non-occupancy</span></span>
+              </a>
+            </li>
+            <li>
+              <a href="/admin/activity">
+                <span class="submenu-icon"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-file-text"></use></svg></span>
+                <span><span class="submenu-title">Logs</span><span class="submenu-desc">View society activity logs</span></span>
+              </a>
+            </li>
+          </ul>
         </li>
         <% } %>
       </ul>
@@ -104,7 +128,7 @@
         <% if (isAuthenticated) { %>
         <span class="nav-role-badge nav-role-badge--<%= currentUser.role %>" title="Signed in as <%= currentUser.username %>">
           <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#<%= isAdmin ? 'i-shield' : 'i-user' %>"></use></svg>
-          <span><%= isAdmin ? 'Admin' : 'Resident' %></span>
+          <span><%= isAdmin ? 'Admin' : (currentUser.flatNo ? `Resident · ${currentUser.flatNo}` : 'Resident') %></span>
         </span>
         <form class="nav-logout-form" method="post" action="/logout">
           <button class="btn btn-ghost btn-sm nav-logout-btn" type="submit">

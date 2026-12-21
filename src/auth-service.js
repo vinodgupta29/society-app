@@ -69,17 +69,40 @@ class AuthService {
       username: row.username,
       role: row.role,
       displayName: row.display_name,
+      memberId: row.member_id ? Number(row.member_id) : null,
+      flatNo: row.flat_no || null,
     };
+  }
+
+  _defaultResidentMemberId() {
+    const a101 = this.db
+      .prepare("SELECT id FROM members WHERE flat_no = 'A-101' COLLATE NOCASE LIMIT 1")
+      .get();
+    if (a101) return Number(a101.id);
+    const first = this.db.prepare('SELECT id FROM members ORDER BY id ASC LIMIT 1').get();
+    return first ? Number(first.id) : null;
   }
 
   seedDefaultUsers({ adminUsername, adminPassword, residentUsername, residentPassword }) {
     const existing = this.db.prepare('SELECT COUNT(*) AS count FROM users').get();
-    if (Number(existing.count) > 0) return 0;
+    const residentMemberId = this._defaultResidentMemberId();
+
+    if (Number(existing.count) > 0) {
+      // Ensure existing demo resident user is linked to a flat when upgraded from an older DB.
+      if (residentMemberId) {
+        this.db
+          .prepare(
+            "UPDATE users SET member_id = ? WHERE role = 'resident' AND member_id IS NULL AND username = ? COLLATE NOCASE",
+          )
+          .run(residentMemberId, String(residentUsername || 'resident').trim());
+      }
+      return 0;
+    }
 
     const now = new Date().toISOString();
     const insert = this.db.prepare(`
-      INSERT INTO users (username, password_hash, role, display_name, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?)
+      INSERT INTO users (username, password_hash, role, display_name, member_id, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
     `);
 
     insert.run(
@@ -87,6 +110,7 @@ class AuthService {
       hashPassword(adminPassword || 'admin123'),
       'admin',
       'Society Admin',
+      null,
       now,
       now,
     );
@@ -95,6 +119,7 @@ class AuthService {
       hashPassword(residentPassword || 'resident123'),
       'resident',
       'Resident',
+      residentMemberId,
       now,
       now,
     );
@@ -107,12 +132,87 @@ class AuthService {
     if (!cleanUser || !rawPass) return null;
 
     const row = this.db
-      .prepare('SELECT * FROM users WHERE username = ? COLLATE NOCASE')
+      .prepare(
+        `SELECT u.*, m.flat_no
+         FROM users u
+         LEFT JOIN members m ON m.id = u.member_id
+         WHERE u.username = ? COLLATE NOCASE`,
+      )
       .get(cleanUser);
-    if (!row) return null;
-    if (!verifyPassword(rawPass, row.password_hash)) return null;
+    if (row && verifyPassword(rawPass, row.password_hash)) {
+      return this._mapUser(row);
+    }
 
-    return this._mapUser(row);
+    // Temporary flat-number login: allow residents to sign in with their flat no.
+    // (e.g. B202, b202, B-202) and the same value as password.
+    const compactInput = cleanUser.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const compactPass = rawPass.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (!compactInput || compactInput !== compactPass) return null;
+
+    const memberRow = this.db
+      .prepare(
+        `SELECT id, flat_no, name
+         FROM members
+         WHERE UPPER(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(flat_no, '-', ''), ' ', ''), '/', ''), '.', ''), '_', '')) = ?
+         LIMIT 1`,
+      )
+      .get(compactInput);
+    if (!memberRow) return null;
+
+    let residentUser = this.db
+      .prepare(
+        `SELECT u.*, m.flat_no
+         FROM users u
+         LEFT JOIN members m ON m.id = u.member_id
+         WHERE u.member_id = ? AND u.role = 'resident'
+         LIMIT 1`,
+      )
+      .get(Number(memberRow.id));
+
+    if (!residentUser) {
+      const now = new Date().toISOString();
+      const username = compactInput.toLowerCase();
+      const existingByName = this.db
+        .prepare('SELECT id FROM users WHERE username = ? COLLATE NOCASE')
+        .get(username);
+      if (existingByName) {
+        this.db
+          .prepare('UPDATE users SET member_id = ?, updated_at = ? WHERE id = ?')
+          .run(Number(memberRow.id), now, Number(existingByName.id));
+        residentUser = this.db
+          .prepare(
+            `SELECT u.*, m.flat_no
+             FROM users u
+             LEFT JOIN members m ON m.id = u.member_id
+             WHERE u.id = ?`,
+          )
+          .get(Number(existingByName.id));
+      } else {
+        const result = this.db
+          .prepare(
+            `INSERT INTO users (username, password_hash, role, display_name, member_id, created_at, updated_at)
+             VALUES (?, ?, 'resident', ?, ?, ?, ?)`,
+          )
+          .run(
+            username,
+            hashPassword(compactInput),
+            memberRow.name || `Flat ${memberRow.flat_no}`,
+            Number(memberRow.id),
+            now,
+            now,
+          );
+        residentUser = this.db
+          .prepare(
+            `SELECT u.*, m.flat_no
+             FROM users u
+             LEFT JOIN members m ON m.id = u.member_id
+             WHERE u.id = ?`,
+          )
+          .get(Number(result.lastInsertRowid));
+      }
+    }
+
+    return this._mapUser(residentUser);
   }
 
   createSession(userId, ttlMs = this.sessionTtlMs) {
@@ -138,9 +238,10 @@ class AuthService {
     const tokenHash = hashSessionToken(token);
     const row = this.db
       .prepare(
-        `SELECT s.expires_at, u.id, u.username, u.role, u.display_name
+        `SELECT s.expires_at, u.id, u.username, u.role, u.display_name, u.member_id, m.flat_no
          FROM sessions s
          INNER JOIN users u ON u.id = s.user_id
+         LEFT JOIN members m ON m.id = u.member_id
          WHERE s.token_hash = ?`,
       )
       .get(tokenHash);

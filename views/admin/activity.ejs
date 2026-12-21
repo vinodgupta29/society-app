@@ -1,0 +1,143 @@
+<%- include('../partials/head') %>
+<%- include('../partials/header', { activeNav: 'activity' }) %>
+
+<main id="main">
+  <section class="page-hero page-hero--compact">
+    <span class="page-hero-glow" aria-hidden="true"></span>
+    <div class="container">
+      <nav class="breadcrumbs breadcrumbs--light" aria-label="Breadcrumb">
+        <ol>
+          <li><a href="/">Home</a></li>
+          <li aria-current="page">Activity logs</li>
+        </ol>
+      </nav>
+
+      <div class="page-hero-copy">
+        <p class="eyebrow eyebrow--light">Admin audit</p>
+        <h1>Activity logs</h1>
+        <p>Compact record of resident and admin actions — profile updates, document views/downloads, vehicle edits and imports.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="activity-body" aria-label="Activity logs">
+    <div class="container">
+      <div class="activity-toolbar">
+        <form class="activity-filter-form" method="get" action="/admin/activity" role="search">
+          <div class="input-with-icon activity-search-input">
+            <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-search"></use></svg>
+            <input
+              type="search"
+              name="q"
+              value="<%= filters.q %>"
+              placeholder="Search user, flat or details..."
+              maxlength="80"
+              aria-label="Search activity logs"
+            >
+          </div>
+          <select name="action" aria-label="Filter by action" data-auto-submit>
+            <option value="">All actions</option>
+            <% actionOptions.forEach(([key, label]) => { %>
+            <option value="<%= key %>"<%= filters.action === key ? ' selected' : '' %>><%= label %></option>
+            <% }) %>
+          </select>
+          <button class="btn btn-primary btn-sm" type="submit">Filter</button>
+          <% if (filters.q || filters.action) { %>
+          <a class="filter-clear" href="/admin/activity">Clear</a>
+          <% } %>
+        </form>
+        <p class="activity-count"><%= pluralize(result.total, 'event') %></p>
+      </div>
+
+      <% if (result.logs.length > 0) { %>
+      <div class="activity-table-card">
+        <div class="activity-table-wrap">
+          <table class="activity-table">
+            <thead>
+              <tr>
+                <th scope="col">Time</th>
+                <th scope="col">User</th>
+                <th scope="col">Flat</th>
+                <th scope="col">Action</th>
+                <th scope="col">Target / Details</th>
+              </tr>
+            </thead>
+            <tbody>
+              <% result.logs.forEach((log) => { %>
+              <tr>
+                <td class="col-time"><%= formatDate(log.created_at) %> · <%= String(log.created_at).slice(11, 16) %></td>
+                <td class="col-user">
+                  <span class="activity-username"><%= log.username %></span>
+                  <% if (log.role) { %>
+                  <span class="activity-role activity-role--<%= log.role %>"><%= log.role %></span>
+                  <% } %>
+                </td>
+                <td class="col-flat"><%= log.flat_no || '—' %></td>
+                <td class="col-action"><span class="activity-action-pill"><%= log.action_label %></span></td>
+                <td class="col-details">
+                  <% if (log.target_label) { %><strong><%= log.target_label %></strong><% } %>
+                  <% if (log.details) { %><span class="activity-detail-text"><%= log.target_label ? ' · ' : '' %><%= log.details %></span><% } %>
+                </td>
+              </tr>
+              <% }) %>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <% if (result.totalPages > 1) { %>
+      <nav class="pagination" aria-label="Activity log pagination">
+        <% if (prevUrl) { %>
+        <a class="pagination-arrow" href="<%= prevUrl %>" rel="prev">
+          <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-chevron-left"></use></svg>
+          <span>Previous</span>
+        </a>
+        <% } else { %>
+        <span class="pagination-arrow is-disabled" aria-disabled="true">
+          <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-chevron-left"></use></svg>
+          <span>Previous</span>
+        </span>
+        <% } %>
+
+        <ol class="pagination-pages">
+          <% pageItems.forEach((item) => { %>
+          <li>
+            <% if (item.ellipsis) { %>
+            <span class="pagination-ellipsis" aria-hidden="true">…</span>
+            <% } else if (item.current) { %>
+            <span class="pagination-page is-current" aria-current="page"><%= item.number %></span>
+            <% } else { %>
+            <a class="pagination-page" href="<%= item.url %>"><%= item.number %></a>
+            <% } %>
+          </li>
+          <% }) %>
+        </ol>
+
+        <% if (nextUrl) { %>
+        <a class="pagination-arrow" href="<%= nextUrl %>" rel="next">
+          <span>Next</span>
+          <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-arrow-right"></use></svg>
+        </a>
+        <% } else { %>
+        <span class="pagination-arrow is-disabled" aria-disabled="true">
+          <span>Next</span>
+          <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-arrow-right"></use></svg>
+        </span>
+        <% } %>
+      </nav>
+      <% } %>
+      <% } else { %>
+      <div class="empty-state">
+        <span class="empty-state-icon" aria-hidden="true">
+          <svg class="icon"><use href="/icons.svg#i-clock"></use></svg>
+        </span>
+        <h3>No activity recorded yet</h3>
+        <p>Sign-ins, document views/downloads, member updates and vehicle edits will appear here.</p>
+      </div>
+      <% } %>
+    </div>
+  </section>
+</main>
+
+<%- include('../partials/footer') %>
+<%- include('../partials/foot') %>

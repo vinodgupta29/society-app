@@ -39,6 +39,15 @@
 
   <section class="directory-body" aria-label="Society households">
     <div class="container">
+      <% if (typeof deleted !== 'undefined' && deleted > 0) { %>
+      <div class="alert alert--success" role="status">
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-check-circle"></use></svg>
+        <div>
+          <strong><%= deleted === 1 ? 'Household deleted.' : `${deleted} households deleted.` %></strong>
+          <p><%= deleted === 1 ? 'The member record has been removed from the society directory.' : 'The selected member records have been removed from the society directory.' %></p>
+        </div>
+      </div>
+      <% } %>
       <div class="filter-panel" id="find">
         <form class="filter-form" method="get" action="/members" role="search" aria-label="Search member directory" data-directory-search>
           <% if (view === 'list') { %>
@@ -60,7 +69,18 @@
                 aria-controls="directory-results"
               >
             </div>
-            <p class="filter-hint">Flat tip: <strong>a101</strong>, <strong>A-101</strong>, <strong>a 101</strong> or <strong>101</strong> all find A-101.</p>
+          </div>
+
+          <div class="filter-field">
+            <label for="directory-wing">Wing</label>
+            <div class="select-wrap">
+              <select id="directory-wing" name="wing" data-auto-submit>
+                <option value=""<%= filters.wing === '' ? ' selected' : '' %>>All wings</option>
+                <option value="A"<%= filters.wing === 'A' ? ' selected' : '' %>>A Wing</option>
+                <option value="B"<%= filters.wing === 'B' ? ' selected' : '' %>>B Wing</option>
+              </select>
+              <svg class="icon icon--sm select-chevron" aria-hidden="true"><use href="/icons.svg#i-chevron-down"></use></svg>
+            </div>
           </div>
 
           <div class="filter-field">
@@ -68,8 +88,8 @@
             <div class="select-wrap">
               <select id="directory-occupancy" name="occupancy" data-auto-submit>
                 <option value=""<%= filters.occupancy === '' ? ' selected' : '' %>>All households</option>
-                <option value="self"<%= filters.occupancy === 'self' ? ' selected' : '' %>>Self-occupied</option>
-                <option value="rented"<%= filters.occupancy === 'rented' ? ' selected' : '' %>>Rented</option>
+                <option value="self"<%= filters.occupancy === 'self' ? ' selected' : '' %>>Owner</option>
+                <option value="rented"<%= filters.occupancy === 'rented' ? ' selected' : '' %>>Tenant</option>
               </select>
               <svg class="icon icon--sm select-chevron" aria-hidden="true"><use href="/icons.svg#i-chevron-down"></use></svg>
             </div>
@@ -103,19 +123,25 @@
           <% if (filters.q) { %>
           <span class="filter-chip">
             “<%= filters.q %>”
-            <a href="/members<%= buildQuery({ q: '', occupancy: filters.occupancy, blood: filters.blood, view: view === 'list' ? 'list' : null }) %>" aria-label="Remove search filter">×</a>
+            <a href="/members<%= buildQuery({ q: '', wing: filters.wing, occupancy: filters.occupancy, blood: filters.blood, view: view === 'list' ? 'list' : null }) %>" aria-label="Remove search filter">×</a>
+          </span>
+          <% } %>
+          <% if (filters.wing) { %>
+          <span class="filter-chip">
+            <%= filters.wing %> Wing
+            <a href="/members<%= buildQuery({ q: filters.q, wing: '', occupancy: filters.occupancy, blood: filters.blood, view: view === 'list' ? 'list' : null }) %>" aria-label="Remove wing filter">×</a>
           </span>
           <% } %>
           <% if (filters.occupancy) { %>
           <span class="filter-chip">
-            <%= filters.occupancy === 'self' ? 'Self-occupied' : 'Rented' %>
-            <a href="/members<%= buildQuery({ q: filters.q, occupancy: '', blood: filters.blood, view: view === 'list' ? 'list' : null }) %>" aria-label="Remove occupancy filter">×</a>
+            <%= filters.occupancy === 'self' ? 'Owner' : 'Tenant' %>
+            <a href="/members<%= buildQuery({ q: filters.q, wing: filters.wing, occupancy: '', blood: filters.blood, view: view === 'list' ? 'list' : null }) %>" aria-label="Remove occupancy filter">×</a>
           </span>
           <% } %>
           <% if (filters.blood) { %>
           <span class="filter-chip">
             Blood group <%= filters.blood %>
-            <a href="/members<%= buildQuery({ q: filters.q, occupancy: filters.occupancy, blood: '', view: view === 'list' ? 'list' : null }) %>" aria-label="Remove blood group filter">×</a>
+            <a href="/members<%= buildQuery({ q: filters.q, wing: filters.wing, occupancy: filters.occupancy, blood: '', view: view === 'list' ? 'list' : null }) %>" aria-label="Remove blood group filter">×</a>
           </span>
           <% } %>
           <% } %>
@@ -142,6 +168,12 @@
           <% } else { %>
           <p class="results-sort"><svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-home"></use></svg> Sorted by flat number</p>
           <% } %>
+          <% if (isAdmin) { %>
+          <a class="btn btn-soft btn-sm" href="/admin/import-export">
+            <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-upload"></use></svg>
+            <span>Import / Export</span>
+          </a>
+          <% } %>
           <div class="view-switch" role="group" aria-label="Choose a layout">
             <a class="view-switch-btn<%= view === 'grid' ? ' is-active' : '' %>" href="<%= gridViewUrl %>"<%- view === 'grid' ? ' aria-current="true"' : '' %> title="Grid view">
               <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-grid"></use></svg>
@@ -156,10 +188,28 @@
       </div>
 
       <% if (result.members.length > 0) { %>
+      <% if (isAdmin) { %>
+      <form method="post" action="/members/bulk-delete" data-bulk-delete-form data-confirm="Delete the selected households permanently? This cannot be undone.">
+        <div class="results-head" style="margin-bottom: 1rem;">
+          <label style="display: inline-flex; align-items: center; gap: 0.5rem; cursor: pointer; font-weight: 600;">
+            <input type="checkbox" data-select-all-members>
+            <span>Select all on this page</span>
+          </label>
+          <button class="btn btn-soft btn-sm" type="submit" data-bulk-delete-btn disabled>
+            <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-trash"></use></svg>
+            <span>Delete selected (<span data-selected-count>0</span>)</span>
+          </button>
+        </div>
+      <% } %>
       <div class="member-grid<%= view === 'list' ? ' member-grid--list' : '' %>" data-view="<%= view %>">
         <% result.members.forEach((member) => { %>
-        <article class="member-card">
+        <article class="member-card" data-member-href="/members/<%= member.id %>">
           <div class="member-card-top">
+            <% if (isAdmin) { %>
+            <label style="display: inline-flex; align-items: center; cursor: pointer; align-self: flex-start; padding-top: 0.25rem;" title="Select <%= member.name %>">
+              <input type="checkbox" name="memberIds" value="<%= member.id %>" data-member-checkbox aria-label="Select Flat <%= member.flat_no %>">
+            </label>
+            <% } %>
             <a class="avatar avatar--lg avatar--tone-<%= toneFor(member.id) %>" href="/members/<%= member.id %>" aria-label="View <%= member.name %>’s details" tabindex="-1">
               <% if (member.photo) { %>
               <img src="<%= photoUrl(member.photo) %>" alt="">
@@ -175,7 +225,7 @@
                   <%= occupancyLabel(member.self_occupied) %>
                 </span>
               </div>
-              <h3><a href="/members/<%= member.id %>"><%= member.name %></a></h3>
+              <h3><a href="/members/<%= member.id %>"><%= formatMemberName(member) %></a></h3>
               <p class="member-card-role"><%= member.occupation || 'Household member' %></p>
             </div>
           </div>
@@ -185,7 +235,7 @@
               <dt><svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-phone"></use></svg><span class="sr-only">Mobile</span></dt>
               <dd><a href="<%= phoneHref(member.mobile) %>"><%= formatPhone(member.mobile) %></a></dd>
             </div>
-            <div>
+            <div class="member-card-email">
               <dt><svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-mail"></use></svg><span class="sr-only">Email</span></dt>
               <dd>
                 <% if (member.email) { %>
@@ -199,10 +249,6 @@
 
           <div class="member-card-meta">
             <span class="meta-chip">
-              <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-users"></use></svg>
-              <%= pluralize(member.family_count, 'family member', 'family members') %>
-            </span>
-            <span class="meta-chip">
               <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-car"></use></svg>
               <%= pluralize(member.vehicle_count, 'vehicle') %>
             </span>
@@ -213,17 +259,12 @@
             </span>
             <% } %>
           </div>
-
-          <div class="member-card-foot">
-            <span class="member-card-updated">Updated <%= formatDate(member.updated_at) %></span>
-            <a class="btn btn-soft btn-sm" href="/members/<%= member.id %>">
-              More info
-              <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-arrow-right"></use></svg>
-            </a>
-          </div>
         </article>
         <% }) %>
       </div>
+      <% if (isAdmin) { %>
+      </form>
+      <% } %>
 
       <% if (result.totalPages > 1) { %>
       <nav class="pagination" aria-label="Directory pagination">
@@ -294,24 +335,6 @@
       </div>
       <% } %>
       </div>
-
-      <% if (isAdmin) { %>
-      <aside class="directory-helper">
-        <div class="directory-helper-copy">
-          <span class="directory-helper-icon" aria-hidden="true">
-            <svg class="icon"><use href="/icons.svg#i-id-card"></use></svg>
-          </span>
-          <div>
-            <h2>New to the society, or not on the list yet?</h2>
-            <p>Fill in the membership form once and your household joins the directory. You can update it any time.</p>
-          </div>
-        </div>
-        <a class="btn btn-primary" href="/members/new">
-          Add a household
-          <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-arrow-right"></use></svg>
-        </a>
-      </aside>
-      <% } %>
     </div>
   </section>
 </main>

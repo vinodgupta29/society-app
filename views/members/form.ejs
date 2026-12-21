@@ -208,20 +208,71 @@
 
               <div class="form-section-body">
                 <div class="field-grid">
-                  <div class="field field--full<%= errors.name ? ' has-error' : '' %>">
-                    <label class="field-label" for="name">Full name <span class="req" aria-hidden="true">*</span></label>
-                    <input
-                      id="name"
-                      name="name"
-                      type="text"
-                      value="<%= form.name %>"
-                      placeholder="e.g. Rajesh Sharma"
-                      maxlength="100"
-                      autocomplete="name"
-                      required
-                      <%- errors.name ? 'aria-invalid="true" aria-describedby="name-error"' : '' %>
-                    >
-                    <% if (errors.name) { %><p class="field-error" id="name-error"><%= errors.name %></p><% } %>
+                  <div class="field field--full" style="display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 14px; align-items: start;">
+                    <div class="field">
+                      <label class="field-label" for="salutation">Salutation</label>
+                      <div class="select-wrap">
+                        <select id="salutation" name="salutation">
+                          <option value=""<%= !form.salutation ? ' selected' : '' %>>None</option>
+                          <% ['Mr.', 'Mrs.', 'Ms.', 'Dr.', 'Shri', 'Smt.', 'Late'].forEach((sal) => { %>
+                          <option value="<%= sal %>"<%= form.salutation === sal ? ' selected' : '' %>><%= sal %></option>
+                          <% }) %>
+                        </select>
+                        <svg class="icon icon--sm select-chevron" aria-hidden="true"><use href="/icons.svg#i-chevron-down"></use></svg>
+                      </div>
+                    </div>
+
+                    <div class="field<%= errors.name ? ' has-error' : '' %>">
+                      <label class="field-label" for="name">Full name <span class="req" aria-hidden="true">*</span></label>
+                      <input
+                        id="name"
+                        name="name"
+                        type="text"
+                        value="<%= form.name %>"
+                        placeholder="e.g. Rajesh Sharma"
+                        maxlength="100"
+                        autocomplete="name"
+                        required
+                        <%- errors.name ? 'aria-invalid="true" aria-describedby="name-error"' : '' %>
+                      >
+                      <% if (errors.name) { %><p class="field-error" id="name-error"><%= errors.name %></p><% } %>
+                    </div>
+                  </div>
+
+                  <div class="field field--full">
+                    <label style="display: inline-flex; align-items: center; gap: 0.5rem; cursor: pointer; font-weight: 600;">
+                      <input type="checkbox" name="hasJointOwner" value="1" data-joint-owner-toggle<%= form.jointOwnerName ? ' checked' : '' %>>
+                      <span>Joint owner</span>
+                    </label>
+                  </div>
+
+                  <div class="field field--full" data-joint-owner-fields<%= form.jointOwnerName ? '' : ' hidden' %>>
+                    <div style="display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 14px; align-items: start;">
+                      <div class="field">
+                        <label class="field-label" for="jointOwnerSalutation">Salutation</label>
+                        <div class="select-wrap">
+                          <select id="jointOwnerSalutation" name="jointOwnerSalutation">
+                            <option value=""<%= !form.jointOwnerSalutation ? ' selected' : '' %>>None</option>
+                            <% ['Mr.', 'Mrs.', 'Ms.', 'Dr.', 'Shri', 'Smt.', 'Late'].forEach((sal) => { %>
+                            <option value="<%= sal %>"<%= form.jointOwnerSalutation === sal ? ' selected' : '' %>><%= sal %></option>
+                            <% }) %>
+                          </select>
+                          <svg class="icon icon--sm select-chevron" aria-hidden="true"><use href="/icons.svg#i-chevron-down"></use></svg>
+                        </div>
+                      </div>
+
+                      <div class="field">
+                        <label class="field-label" for="jointOwnerName">Joint owner full name</label>
+                        <input
+                          id="jointOwnerName"
+                          name="jointOwnerName"
+                          type="text"
+                          value="<%= form.jointOwnerName || '' %>"
+                          placeholder="e.g. Priya Sharma"
+                          maxlength="100"
+                        >
+                      </div>
+                    </div>
                   </div>
 
                   <div class="field<%= errors.mobile ? ' has-error' : '' %>">

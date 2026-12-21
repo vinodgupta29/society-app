@@ -17,6 +17,7 @@
             The digital home of <%= society.name %> — official society documents, office details and simple ways to keep your household record current, all in one warm, welcoming place.
           </p>
           <div class="hero-actions">
+            <% if (isAuthenticated) { %>
             <a class="btn btn-primary btn-lg" href="/documents">
               View society documents
               <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-arrow-right"></use></svg>
@@ -25,6 +26,16 @@
               Update your details
               <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-arrow-up-right"></use></svg>
             </a>
+            <% } else { %>
+            <a class="btn btn-primary btn-lg" href="/login">
+              Sign in to portal
+              <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-arrow-right"></use></svg>
+            </a>
+            <a class="btn btn-ghost btn-lg" href="/#glance">
+              Society details
+              <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-arrow-up-right"></use></svg>
+            </a>
+            <% } %>
           </div>
 
           <div class="hero-proof">
@@ -208,6 +219,7 @@
             <h3>Official records, always within reach.</h3>
             <p>View or download society documents published by the office — from the Occupancy Certificate to the Lease Deed and registration records.</p>
             <ul class="feature-list feature-list--documents">
+              <% if (isAuthenticated) { %>
               <% if (documents.length > 0) { %>
               <% documents.forEach((doc) => { %>
               <li class="feature-document">
@@ -224,7 +236,14 @@
               <% } else { %>
               <li class="feature-document feature-document--empty">Documents published by the office will appear here.</li>
               <% } %>
+              <% } else { %>
+              <li class="feature-document feature-document--empty">
+                <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-lock"></use></svg>
+                <span>Sign in as a resident or admin to view and download official society documents.</span>
+              </li>
+              <% } %>
             </ul>
+            <% if (isAuthenticated) { %>
             <a class="btn btn-light" href="/documents">
               <% if (documentCount > documents.length) { %>
               View all <%= documentCount %> documents
@@ -233,6 +252,12 @@
               <% } %>
               <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-arrow-right"></use></svg>
             </a>
+            <% } else { %>
+            <a class="btn btn-light" href="/login?next=%2Fdocuments">
+              Sign in to view documents
+              <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-arrow-right"></use></svg>
+            </a>
+            <% } %>
           </div>
         </article>
 
@@ -300,11 +325,19 @@
           <p>Keep your household details current and find official documents whenever you need them.</p>
         </div>
         <div class="cta-actions">
+          <% if (isAuthenticated) { %>
           <a class="btn btn-gold btn-lg" href="/update">
             Update your details
             <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-arrow-right"></use></svg>
           </a>
           <a class="btn btn-outline-light btn-lg" href="/documents">View society documents</a>
+          <% } else { %>
+          <a class="btn btn-gold btn-lg" href="/login">
+            Sign in to portal
+            <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-arrow-right"></use></svg>
+          </a>
+          <a class="btn btn-outline-light btn-lg" href="/#glance">Society details</a>
+          <% } %>
         </div>
       </div>
     </div>

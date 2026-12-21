@@ -113,6 +113,11 @@
               </div>
             </li>
           </ul>
+
+          <div class="lookup-note">
+            <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-id-card"></use></svg>
+            <p><strong>New to the society, or not on the list yet?</strong> Contact the society office<% if (society.email) { %> at <a href="mailto:<%= society.email %>"><%= society.email %></a><% } %> to get your household added and receive your login.</p>
+          </div>
         </aside>
       </div>
     </div>

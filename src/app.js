@@ -4,11 +4,19 @@ const express = require('express');
 const helmet = require('helmet');
 const { getConfig } = require('./config');
 const { initDatabase } = require('./db');
-const { MemberService, DuplicateFlatError, buildParkingCsv } = require('./member-service');
+const {
+  MemberService,
+  DuplicateFlatError,
+  buildParkingCsv,
+  buildMembersCsv,
+  buildMembersImportTemplateCsv,
+} = require('./member-service');
 const { DocumentService, ALLOWED_DOCUMENT_MIME_TYPES } = require('./document-service');
 const { AuthService, parseCookies, isSafeRedirectPath } = require('./auth-service');
+const { ActivityService, ACTION_LABELS } = require('./activity-service');
 const {
   parseMultipart,
+  parseCsvUpload,
   parseUploads,
   writeUpload,
   removeStoredFile,
@@ -94,6 +102,7 @@ function createApp(overrides = {}) {
   const service = new MemberService(db);
   const documents = new DocumentService(db, { documentDir: config.documentDir });
   const auth = new AuthService(db, { sessionTtlMs: config.auth.sessionTtlMs });
+  const activity = new ActivityService(db);
   const app = express();
 
   auth.seedDefaultUsers(config.auth);
@@ -172,21 +181,33 @@ function createApp(overrides = {}) {
     return res.redirect(303, `/login?next=${encodeURIComponent(nextUrl)}`);
   }
 
+  function canEditMember(user, member) {
+    if (!user || !member) return false;
+    if (user.role === 'admin') return true;
+    return Boolean(user.memberId && Number(user.memberId) === Number(member.id));
+  }
+
+  function renderForbidden(res, message) {
+    return res.status(403).render('errors/error', {
+      pageTitle: 'Access denied',
+      metaDescription: message,
+      activeNav: '',
+      bodyClass: 'page-error',
+      statusCode: 403,
+      message,
+    });
+  }
+
   function requireAdmin(req, res, next) {
     if (!req.user) {
       const nextUrl = isSafeRedirectPath(req.originalUrl) ? req.originalUrl : '/admin/parking';
       return res.redirect(303, `/login?next=${encodeURIComponent(nextUrl)}`);
     }
     if (req.user.role !== 'admin') {
-      return res.status(403).render('errors/error', {
-        pageTitle: 'Admin access required',
-        metaDescription: 'This section is restricted to society administrators.',
-        activeNav: '',
-        bodyClass: 'page-error',
-        statusCode: 403,
-        message:
-          'This page is available only to society administrators. Please sign in with an admin account if you need access.',
-      });
+      return renderForbidden(
+        res,
+        'This page is available only to society administrators. Please sign in with an admin account if you need access.',
+      );
     }
     return next();
   }
@@ -288,12 +309,30 @@ function createApp(overrides = {}) {
     if (req.sessionToken) auth.destroySession(req.sessionToken);
     const { token } = auth.createSession(user.id);
     setSessionCookie(res, config, token);
+    activity.log({
+      user,
+      action: 'LOGIN',
+      flatNo: user.flatNo,
+      targetType: 'session',
+      targetLabel: user.username,
+      details: `Signed in as ${user.role}`,
+    });
 
     const dest = nextUrl || (user.role === 'admin' ? '/admin/parking' : '/members');
     return res.redirect(303, dest);
   });
 
   app.post('/logout', (req, res) => {
+    if (req.user) {
+      activity.log({
+        user: req.user,
+        action: 'LOGOUT',
+        flatNo: req.user.flatNo,
+        targetType: 'session',
+        targetLabel: req.user.username,
+        details: 'Signed out',
+      });
+    }
     if (req.sessionToken) auth.destroySession(req.sessionToken);
     clearSessionCookie(res, config);
     return res.redirect(303, '/');
@@ -301,7 +340,7 @@ function createApp(overrides = {}) {
 
   app.get('/', (req, res) => {
     const stats = service.getStats();
-    const allDocuments = documents.listPublished();
+    const allDocuments = req.user ? documents.listPublished() : [];
     res.render('home', {
       pageTitle: 'A closer-knit community, beautifully organised',
       metaDescription: `The digital home of ${config.society.name} — society documents, office details and household updates in Sector 20, Airoli.`,
@@ -314,9 +353,9 @@ function createApp(overrides = {}) {
   });
 
   // ---------------------------------------------------------------------------
-  // Society documents (read-only; published from the backend)
+  // Society documents (login required; read-only, published from backend)
   // ---------------------------------------------------------------------------
-  app.get('/documents', (req, res) => {
+  app.get('/documents', requireAuth, (req, res) => {
     res.render('documents/index', {
       pageTitle: 'Society Documents',
       metaDescription: `View and download official documents published by ${config.society.name}, Sector 20, Airoli.`,
@@ -338,10 +377,19 @@ function createApp(overrides = {}) {
       ? doc.mime_type
       : 'application/octet-stream';
 
+    activity.log({
+      user: req.user,
+      action: disposition === 'attachment' ? 'DOCUMENT_DOWNLOAD' : 'DOCUMENT_VIEW',
+      flatNo: req.user?.flatNo,
+      targetType: 'document',
+      targetLabel: doc.title,
+      details: doc.original_name,
+    });
+
     res.setHeader('Content-Type', mimeType);
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Content-Disposition', contentDisposition(disposition, doc.original_name));
-    res.setHeader('Cache-Control', 'public, max-age=300');
+    res.setHeader('Cache-Control', 'private, no-store');
 
     res.sendFile(filePath, (error) => {
       if (!error) return;
@@ -354,11 +402,11 @@ function createApp(overrides = {}) {
     });
   }
 
-  app.get('/documents/:id/view', (req, res, next) => {
+  app.get('/documents/:id/view', requireAuth, (req, res, next) => {
     serveDocument(req, res, next, 'inline');
   });
 
-  app.get('/documents/:id/download', (req, res, next) => {
+  app.get('/documents/:id/download', requireAuth, (req, res, next) => {
     serveDocument(req, res, next, 'attachment');
   });
 
@@ -409,6 +457,14 @@ function createApp(overrides = {}) {
     const report = service.getParkingReport({ q, nonOccupancyOnly });
     const csv = `\uFEFF${buildParkingCsv(report.rows)}`;
 
+    activity.log({
+      user: req.user,
+      action: 'PARKING_EXPORT',
+      targetType: 'report',
+      targetLabel: 'Parking & non-occupancy CSV',
+      details: `${report.rows.length} flats exported`,
+    });
+
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader(
@@ -454,6 +510,16 @@ function createApp(overrides = {}) {
     });
     if (!updated) return next();
 
+    const owner = service.getMember(updated.member_id);
+    activity.log({
+      user: req.user,
+      action: 'VEHICLE_UPDATE',
+      flatNo: owner?.flat_no || null,
+      targetType: 'vehicle',
+      targetLabel: updated.number,
+      details: `${updated.type}${updated.model ? ` · ${updated.model}` : ''}`,
+    });
+
     return res.redirect(303, parkingRedirectUrl(req.body, { notice: 'updated' }));
   });
 
@@ -488,39 +554,197 @@ function createApp(overrides = {}) {
     const createdId = service.addVehicle(memberId, { type, model: model || null, number });
     if (!createdId) return next();
 
+    const owner = service.getMember(memberId);
+    activity.log({
+      user: req.user,
+      action: 'VEHICLE_ADD',
+      flatNo: owner?.flat_no || null,
+      targetType: 'vehicle',
+      targetLabel: number,
+      details: `${type}${model ? ` · ${model}` : ''}`,
+    });
+
     return res.redirect(303, parkingRedirectUrl(req.body, { notice: 'added' }));
   });
 
   app.post('/admin/parking/vehicles/:vehicleId/delete', requireAdmin, (req, res, next) => {
     if (!/^\d+$/.test(req.params.vehicleId)) return next();
     const vehicleId = Number(req.params.vehicleId);
+    const existingVehicle = service.getVehicle(vehicleId);
+    if (!existingVehicle) return next();
+    const owner = service.getMember(existingVehicle.member_id);
     const deleted = service.deleteVehicle(vehicleId);
     if (!deleted) return next();
 
+    activity.log({
+      user: req.user,
+      action: 'VEHICLE_DELETE',
+      flatNo: owner?.flat_no || null,
+      targetType: 'vehicle',
+      targetLabel: existingVehicle.number,
+      details: `Removed ${existingVehicle.type}`,
+    });
+
     return res.redirect(303, parkingRedirectUrl(req.body, { notice: 'deleted' }));
+  });
+
+  // ---------------------------------------------------------------------------
+  // Admin: Import / Export members (bulk CSV insert)
+  // ---------------------------------------------------------------------------
+  app.get('/admin/import-export', requireAdmin, (req, res) => {
+    const stats = service.getStats();
+    res.render('admin/import-export', {
+      pageTitle: 'Import & Export Members',
+      metaDescription: `Bulk import or export household records for ${config.society.name}.`,
+      activeNav: 'import-export',
+      bodyClass: 'page-admin-tools',
+      stats,
+      importResult: null,
+      uploadError: null,
+    });
+  });
+
+  app.get('/admin/members/export', requireAdmin, (req, res) => {
+    const members = service.listAllForExport();
+    const csv = `\uFEFF${buildMembersCsv(members)}`;
+
+    activity.log({
+      user: req.user,
+      action: 'MEMBERS_EXPORT',
+      targetType: 'members',
+      targetLabel: 'Members CSV export',
+      details: `${members.length} households exported`,
+    });
+
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader(
+      'Content-Disposition',
+      contentDisposition('attachment', 'yamuna-krupa-members.csv'),
+    );
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(csv);
+  });
+
+  app.get('/admin/members/import-template', requireAdmin, (req, res) => {
+    const csv = `\uFEFF${buildMembersImportTemplateCsv()}`;
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader(
+      'Content-Disposition',
+      contentDisposition('attachment', 'members-import-template.csv'),
+    );
+    res.send(csv);
+  });
+
+  app.post('/admin/members/import', requireAdmin, parseCsvUpload, (req, res) => {
+    const stats = service.getStats();
+    if (req.csvUploadError) {
+      return res.status(400).render('admin/import-export', {
+        pageTitle: 'Import & Export Members',
+        metaDescription: `Bulk import or export household records for ${config.society.name}.`,
+        activeNav: 'import-export',
+        bodyClass: 'page-admin-tools',
+        stats,
+        importResult: null,
+        uploadError: req.csvUploadError,
+      });
+    }
+
+    if (!req.file || !req.file.buffer || req.file.buffer.length === 0) {
+      return res.status(400).render('admin/import-export', {
+        pageTitle: 'Import & Export Members',
+        metaDescription: `Bulk import or export household records for ${config.society.name}.`,
+        activeNav: 'import-export',
+        bodyClass: 'page-admin-tools',
+        stats,
+        importResult: null,
+        uploadError: 'Please choose a CSV file to import.',
+      });
+    }
+
+    const csvText = req.file.buffer.toString('utf8');
+    const importResult = service.bulkImportMembers(csvText);
+
+    activity.log({
+      user: req.user,
+      action: 'MEMBERS_IMPORT',
+      targetType: 'members',
+      targetLabel: req.file.originalname || 'members.csv',
+      details: `Inserted ${importResult.inserted}, skipped ${importResult.skipped}`,
+    });
+
+    return res.render('admin/import-export', {
+      pageTitle: 'Import & Export Members',
+      metaDescription: `Bulk import or export household records for ${config.society.name}.`,
+      activeNav: 'import-export',
+      bodyClass: 'page-admin-tools',
+      stats: service.getStats(),
+      importResult,
+      uploadError: null,
+    });
+  });
+
+  // ---------------------------------------------------------------------------
+  // Admin: Compact Activity Log
+  // ---------------------------------------------------------------------------
+  app.get('/admin/activity', requireAdmin, (req, res) => {
+    const q = String(req.query.q || '').trim().slice(0, 80);
+    const action = String(req.query.action || '').trim().toUpperCase();
+    const requestedPage = Number.parseInt(req.query.page, 10);
+    const page = Number.isFinite(requestedPage) && requestedPage > 0 ? requestedPage : 1;
+
+    const result = activity.listLogs({ q, action, page, pageSize: 25 });
+    const pageHref = (number) =>
+      `/admin/activity${buildQuery({
+        q: result.filters.q || null,
+        action: result.filters.action || null,
+        page: number === 1 ? null : number,
+      })}`;
+
+    const pageItems = paginationItems(result.page, result.totalPages).map((item) =>
+      item === 'ellipsis'
+        ? { ellipsis: true }
+        : { number: item, current: item === result.page, url: pageHref(item) },
+    );
+
+    res.render('admin/activity', {
+      pageTitle: 'Activity Log',
+      metaDescription: `Compact resident and admin activity log for ${config.society.name}.`,
+      activeNav: 'activity',
+      bodyClass: 'page-activity',
+      result,
+      filters: result.filters,
+      actionOptions: Object.entries(ACTION_LABELS),
+      pageItems,
+      prevUrl: result.page > 1 ? pageHref(result.page - 1) : null,
+      nextUrl: result.page < result.totalPages ? pageHref(result.page + 1) : null,
+    });
   });
 
   // ---------------------------------------------------------------------------
   // Member directory (requires login)
   // ---------------------------------------------------------------------------
   app.get('/members', requireAuth, (req, res) => {
+    const rawWing = String(req.query.wing || '').trim().toUpperCase();
     const filters = {
       q: String(req.query.q || '').trim().slice(0, 80),
+      wing: rawWing === 'A' || rawWing === 'B' ? rawWing : '',
       occupancy: ['self', 'rented'].includes(req.query.occupancy) ? req.query.occupancy : '',
       blood: BLOOD_GROUPS.includes(req.query.blood) ? req.query.blood : '',
     };
     const view = req.query.view === 'list' ? 'list' : 'grid';
-    const requestedPage = Number.parseInt(req.query.page, 10);
-    const page = Number.isFinite(requestedPage) && requestedPage > 0 ? requestedPage : 1;
+    const page = 1;
 
     const result = service.listMembers({
       ...filters,
       page,
-      pageSize: config.pageSize,
+      pageSize: 10000,
     });
 
     const queryForLinks = {
       q: result.filters.q,
+      wing: result.filters.wing,
       occupancy: result.filters.occupancy,
       blood: result.filters.blood,
       view: view === 'list' ? 'list' : null,
@@ -530,6 +754,7 @@ function createApp(overrides = {}) {
     const viewHref = (nextView) =>
       `/members${buildQuery({
         q: result.filters.q,
+        wing: result.filters.wing,
         occupancy: result.filters.occupancy,
         blood: result.filters.blood,
         view: nextView === 'list' ? 'list' : null,
@@ -541,7 +766,7 @@ function createApp(overrides = {}) {
         : { number: item, current: item === result.page, url: pageHref(item) },
     );
 
-    const hasFilters = Boolean(filters.q || filters.occupancy || filters.blood);
+    const hasFilters = Boolean(filters.q || filters.wing || filters.occupancy || filters.blood);
     const firstResult = result.total === 0 ? 0 : (result.page - 1) * result.pageSize + 1;
     const lastResult = Math.min(result.page * result.pageSize, result.total);
 
@@ -562,6 +787,7 @@ function createApp(overrides = {}) {
       prevUrl: result.page > 1 ? pageHref(result.page - 1) : null,
       nextUrl: result.page < result.totalPages ? pageHref(result.page + 1) : null,
       resetUrl: '/members',
+      deleted: req.query.deleted === '1' ? 1 : Number.parseInt(req.query.deleted, 10) || 0,
     });
   });
 
@@ -692,6 +918,14 @@ function createApp(overrides = {}) {
       const { data: finalData, obsolete } = finalizePhotos(data, saved, null);
       const id = service.createMember(finalData);
       obsolete.forEach((filename) => removeStoredFile(config.uploadDir, filename));
+      activity.log({
+        user: req.user,
+        action: 'MEMBER_CREATE',
+        flatNo: finalData.flat_no,
+        targetType: 'member',
+        targetLabel: `${finalData.flat_no} · ${finalData.name}`,
+        details: 'Added household record',
+      });
       return res.redirect(303, `/members/${id}?created=1`);
     } catch (error) {
       saved.created.forEach((filename) => removeStoredFile(config.uploadDir, filename));
@@ -724,6 +958,7 @@ function createApp(overrides = {}) {
       bodyClass: 'page-profile',
       member,
       updatePath,
+      canEdit: canEditMember(req.user, member),
       created: req.query.created === '1',
       updated: req.query.updated === '1',
     });
@@ -780,6 +1015,14 @@ function createApp(overrides = {}) {
         return next();
       }
       obsolete.forEach((filename) => removeStoredFile(config.uploadDir, filename));
+      activity.log({
+        user: req.user,
+        action: 'MEMBER_UPDATE',
+        flatNo: finalData.flat_no,
+        targetType: 'member',
+        targetLabel: `${finalData.flat_no} · ${finalData.name}`,
+        details: 'Updated household details (admin edit)',
+      });
       return res.redirect(303, `/members/${existing.id}?updated=1`);
     } catch (error) {
       saved.created.forEach((filename) => removeStoredFile(config.uploadDir, filename));
@@ -791,10 +1034,71 @@ function createApp(overrides = {}) {
     }
   });
 
+  app.post('/members/bulk-delete', requireAdmin, (req, res) => {
+    const rawIds = req.body && req.body.memberIds;
+    const list = Array.isArray(rawIds) ? rawIds : rawIds ? [rawIds] : [];
+    const ids = [...new Set(list.filter((id) => /^\d+$/.test(String(id))).map((id) => Number(id)))];
+
+    if (ids.length === 0) {
+      return res.redirect(303, '/members');
+    }
+
+    let deletedCount = 0;
+    const deletedFlats = [];
+
+    ids.forEach((id) => {
+      const removed = service.deleteMember(id);
+      if (!removed) return;
+      removed.photos.forEach((filename) => removeStoredFile(config.uploadDir, filename));
+      deletedCount += 1;
+      deletedFlats.push(removed.member.flat_no);
+    });
+
+    if (deletedCount > 0) {
+      activity.log({
+        user: req.user,
+        action: 'MEMBER_BULK_DELETE',
+        targetType: 'members',
+        targetLabel: `${deletedCount} household${deletedCount === 1 ? '' : 's'}`,
+        details: `Bulk deleted by admin: ${deletedFlats.join(', ')}`,
+      });
+    }
+
+    return res.redirect(303, `/members?deleted=${deletedCount}`);
+  });
+
+  app.post('/members/:id/delete', requireAdmin, (req, res, next) => {
+    if (!/^\d+$/.test(req.params.id)) return next();
+    const removed = service.deleteMember(req.params.id);
+    if (!removed) return next();
+
+    removed.photos.forEach((filename) => removeStoredFile(config.uploadDir, filename));
+
+    activity.log({
+      user: req.user,
+      action: 'MEMBER_DELETE',
+      targetType: 'member',
+      targetId: removed.member.id,
+      targetLabel: `Flat ${removed.member.flat_no}`,
+      details: `${removed.member.name} deleted by admin`,
+    });
+
+    return res.redirect(303, '/members?deleted=1');
+  });
+
   // ---------------------------------------------------------------------------
-  // Self-service update flow
+  // Self-service update flow (scoped to own flat for residents)
   // ---------------------------------------------------------------------------
   app.get('/update', requireAuth, (req, res) => {
+    if (req.user.role === 'resident' && req.user.memberId) {
+      const ownMember = service.getMember(req.user.memberId);
+      if (ownMember) {
+        return res.redirect(303, `/update/${ownMember.update_token}`);
+      }
+    }
+    if (req.user.role === 'admin') {
+      return res.redirect(303, '/members');
+    }
     res.render('update-lookup', {
       pageTitle: 'Update your details',
       metaDescription:
@@ -813,6 +1117,12 @@ function createApp(overrides = {}) {
     };
     const match = service.findForUpdate(lookup.flatNo, lookup.mobile);
     if (match) {
+      if (req.user.role === 'resident' && req.user.memberId && match.id !== req.user.memberId) {
+        return renderForbidden(
+          res,
+          'You can only edit details for your own flat. Contact the society admin to update another flat.',
+        );
+      }
       return res.redirect(303, `/update/${match.updateToken}`);
     }
 
@@ -832,6 +1142,13 @@ function createApp(overrides = {}) {
     const existing = service.getMemberByToken(req.params.token);
     if (!existing) return next();
 
+    if (!canEditMember(req.user, existing)) {
+      return renderForbidden(
+        res,
+        'You can only edit details for your own flat. Contact the society admin to update another flat.',
+      );
+    }
+
     renderMemberForm(res, {
       mode: 'update',
       form: formFromMember(existing),
@@ -844,8 +1161,19 @@ function createApp(overrides = {}) {
     const existing = service.getMemberByToken(req.params.token);
     if (!existing) return next();
 
+    if (!canEditMember(req.user, existing)) {
+      return renderForbidden(
+        res,
+        'You can only edit details for your own flat. Contact the society admin to update another flat.',
+      );
+    }
+
     const uploads = parseUploads(req);
     const form = parseFormBody(req.body || {}, existing);
+    // Residents cannot move their record to a different flat number.
+    if (req.user.role !== 'admin') {
+      form.flatNo = existing.flat_no;
+    }
     const hadUploads = Boolean(uploads.photo || uploads.familyPhotos.size > 0);
     const { errors, data } = validateMemberForm(form, uploads, existing);
 
@@ -872,6 +1200,14 @@ function createApp(overrides = {}) {
         return next();
       }
       obsolete.forEach((filename) => removeStoredFile(config.uploadDir, filename));
+      activity.log({
+        user: req.user,
+        action: 'MEMBER_UPDATE',
+        flatNo: finalData.flat_no,
+        targetType: 'member',
+        targetLabel: `${finalData.flat_no} · ${finalData.name}`,
+        details: 'Updated household details (self-service)',
+      });
       return res.redirect(303, `/members/${existing.id}?updated=1`);
     } catch (error) {
       saved.created.forEach((filename) => removeStoredFile(config.uploadDir, filename));
@@ -925,7 +1261,7 @@ function createApp(overrides = {}) {
     });
   });
 
-  return { app, db, service, documents, auth, config };
+  return { app, db, service, documents, auth, activity, config };
 }
 
 module.exports = { createApp };

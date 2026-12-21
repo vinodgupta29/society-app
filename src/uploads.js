@@ -154,10 +154,35 @@ function removeStoredFile(uploadDir, filename) {
   }
 }
 
+const MAX_CSV_BYTES = 5 * 1024 * 1024;
+const csvUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: {
+    fileSize: MAX_CSV_BYTES,
+    files: 1,
+    fields: 10,
+  },
+});
+
+function parseCsvUpload(req, res, next) {
+  csvUpload.single('csvFile')(req, res, (error) => {
+    if (error) {
+      if (error.code === 'LIMIT_FILE_SIZE') {
+        req.csvUploadError = 'CSV file must be 5 MB or smaller.';
+      } else {
+        req.csvUploadError = 'Could not read the uploaded CSV file. Please try again.';
+      }
+    }
+    next();
+  });
+}
+
 module.exports = {
   MAX_IMAGE_BYTES,
+  MAX_CSV_BYTES,
   MIME_BY_TYPE,
   parseMultipart,
+  parseCsvUpload,
   parseUploads,
   sniffImage,
   writeUpload,

@@ -41,8 +41,42 @@ function ageFromDob(dob) {
   return age >= 0 && age < 130 ? age : null;
 }
 
+function splitSalutation(value) {
+  const raw = String(value || '').trim();
+  const match = raw.match(/^(Mr\.?|Mrs\.?|Ms\.?|Dr\.?|Shri\.?|Smt\.?|Late\.?|Sr\.?)\s*(.+)$/i);
+  if (!match) return { salutation: '', name: raw };
+  const token = match[1].replace(/\.$/, '').toLowerCase();
+  const map = {
+    mr: 'Mr.',
+    mrs: 'Mrs.',
+    ms: 'Ms.',
+    dr: 'Dr.',
+    shri: 'Shri',
+    smt: 'Smt.',
+    late: 'Late',
+    sr: 'Sr.',
+  };
+  return {
+    salutation: map[token] || match[1],
+    name: match[2].trim(),
+  };
+}
+
+function formatMemberName(member) {
+  if (!member) return '';
+  const primary = [member.salutation, member.name].filter(Boolean).join(' ').trim();
+  if (!member.joint_owner_name) return primary;
+  const secondary = [member.joint_owner_salutation, member.joint_owner_name]
+    .filter(Boolean)
+    .join(' ')
+    .trim();
+  return secondary ? `${primary} / ${secondary}` : primary;
+}
+
 function initials(name) {
-  const cleaned = String(name || '')
+  const primaryPart = String(name || '').split('/')[0];
+  const cleaned = primaryPart
+    .replace(/^(dr|mr|mrs|ms|shri|smt|sr|late)\.?\s*/i, '')
     .replace(/\b(dr|mr|mrs|ms|shri|smt|sr|late)\.?\b/gi, ' ')
     .trim();
   const words = cleaned.split(/\s+/).filter(Boolean);
@@ -95,7 +129,7 @@ function pluralize(count, singular, plural = `${singular}s`) {
 }
 
 function occupancyLabel(selfOccupied) {
-  return selfOccupied ? 'Self-occupied' : 'Rented';
+  return selfOccupied ? 'Owner' : 'Tenant';
 }
 
 function formatFileSize(bytes) {
@@ -126,6 +160,8 @@ module.exports = {
   whatsappHref,
   ageFromDob,
   initials,
+  splitSalutation,
+  formatMemberName,
   toneFor,
   photoUrl,
   buildQuery,

@@ -257,7 +257,105 @@
       event.preventDefault();
       runInstantSearch();
     });
+
+    // Switch Grid / List view in place without refreshing the entire page.
+    directoryResults.addEventListener('click', (event) => {
+      if (!(event.target instanceof Element)) return;
+      const viewLink = event.target.closest('.view-switch-btn');
+      if (!viewLink) return;
+      const href = viewLink.getAttribute('href');
+      if (!href) return;
+      event.preventDefault();
+
+      // Keep the hidden view input in sync so future searches preserve it.
+      const parsed = new URL(href, window.location.origin);
+      const nextView = parsed.searchParams.get('view');
+      let viewInput = directoryForm.querySelector('input[name="view"]');
+      if (nextView === 'list') {
+        if (!viewInput) {
+          viewInput = document.createElement('input');
+          viewInput.type = 'hidden';
+          viewInput.name = 'view';
+          directoryForm.appendChild(viewInput);
+        }
+        viewInput.value = 'list';
+      } else if (viewInput) {
+        viewInput.remove();
+      }
+
+      refreshDirectory(href);
+    });
   }
+
+  // -------------------------------------------------------------------------
+  // Joint owner checkbox toggle on member form
+  // -------------------------------------------------------------------------
+  document.addEventListener('change', (event) => {
+    const target = event.target;
+    if (!(target instanceof HTMLInputElement) || !target.matches('[data-joint-owner-toggle]')) return;
+    const fields = document.querySelector('[data-joint-owner-fields]');
+    if (!fields) return;
+    fields.hidden = !target.checked;
+  });
+
+  // -------------------------------------------------------------------------
+  // Whole-card navigation for compact member tiles
+  // -------------------------------------------------------------------------
+  document.addEventListener('click', (event) => {
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    if (target.closest('a, button, input, label, select, textarea')) return;
+    const card = target.closest('[data-member-href]');
+    if (!card) return;
+    const href = card.getAttribute('data-member-href');
+    if (href) window.location.assign(href);
+  });
+
+  // -------------------------------------------------------------------------
+  // Bulk select / delete checkboxes in member directory (admin)
+  // -------------------------------------------------------------------------
+  function syncBulkDeleteState(container) {
+    const form = container.querySelector('[data-bulk-delete-form]');
+    if (!form) return;
+    const selectAll = form.querySelector('[data-select-all-members]');
+    const boxes = Array.from(form.querySelectorAll('[data-member-checkbox]'));
+    const countEl = form.querySelector('[data-selected-count]');
+    const deleteBtn = form.querySelector('[data-bulk-delete-btn]');
+    const checkedCount = boxes.filter((box) => box.checked).length;
+
+    if (countEl) countEl.textContent = String(checkedCount);
+    if (deleteBtn) deleteBtn.disabled = checkedCount === 0;
+    if (selectAll) {
+      selectAll.checked = boxes.length > 0 && checkedCount === boxes.length;
+      selectAll.indeterminate = checkedCount > 0 && checkedCount < boxes.length;
+    }
+  }
+
+  document.addEventListener('change', (event) => {
+    const target = event.target;
+    if (!(target instanceof HTMLInputElement)) return;
+    if (!target.matches('[data-select-all-members], [data-member-checkbox]')) return;
+    const form = target.closest('[data-bulk-delete-form]');
+    if (!form) return;
+    if (target.matches('[data-select-all-members]')) {
+      form.querySelectorAll('[data-member-checkbox]').forEach((box) => {
+        box.checked = target.checked;
+      });
+    }
+    syncBulkDeleteState(document);
+  });
+
+  // -------------------------------------------------------------------------
+  // Confirm destructive form submissions without inline handlers
+  // -------------------------------------------------------------------------
+  document.addEventListener('submit', (event) => {
+    const form = event.target;
+    if (!(form instanceof HTMLFormElement)) return;
+    const message = form.getAttribute('data-confirm');
+    if (message && !window.confirm(message)) {
+      event.preventDefault();
+    }
+  });
 
   // -------------------------------------------------------------------------
   // Copy the personal update link on the profile page

@@ -25,7 +25,9 @@
           <li><a href="/">Home</a></li>
           <li><a href="/#about">About the society</a></li>
           <li><a href="/#glance">At a glance</a></li>
+          <% if (isAuthenticated) { %>
           <li><a href="/documents">Society documents</a></li>
+          <% } %>
         </ul>
       </div>
 
@@ -37,11 +39,12 @@
           <li><a href="/update">Update your details</a></li>
           <% if (isAdmin) { %>
           <li><a href="/admin/parking">Parking &amp; non-occupancy</a></li>
+          <li><a href="/admin/import-export">Import / Export CSV</a></li>
+          <li><a href="/admin/activity">Activity logs</a></li>
           <li><a href="/members/new">Add a household</a></li>
           <% } %>
           <% } else { %>
           <li><a href="/login">Resident / Admin login</a></li>
-          <li><a href="/documents">Society documents</a></li>
           <% } %>
         </ul>
       </div>

@@ -10,7 +10,7 @@
         <ol>
           <li><a href="/">Home</a></li>
           <li><a href="/members">Member directory</a></li>
-          <li aria-current="page"><%= member.name %></li>
+          <li aria-current="page"><%= formatMemberName(member) %></li>
         </ol>
       </nav>
 
@@ -32,7 +32,7 @@
                 <%= occupancyLabel(member.self_occupied) %>
               </span>
             </div>
-            <h1><%= member.name %></h1>
+            <h1><%= formatMemberName(member) %></h1>
             <p class="profile-role"><%= member.occupation || 'Household member' %></p>
             <div class="profile-quick">
               <a href="<%= phoneHref(member.mobile) %>">
@@ -55,11 +55,24 @@
             <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-edit"></use></svg>
             Edit details
           </a>
+          <form method="post" action="/members/<%= member.id %>/delete" data-confirm="Delete Flat <%= member.flat_no %> (<%= member.name %>) permanently? This cannot be undone.">
+            <button class="btn btn-outline-light" type="submit">
+              <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-trash"></use></svg>
+              Delete
+            </button>
+          </form>
+          <% } else if (canEdit) { %>
+          <a class="btn btn-gold" href="<%= updatePath %>">
+            <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-edit"></use></svg>
+            Update my details
+          </a>
           <% } %>
+          <% if (canEdit) { %>
           <a class="btn btn-outline-light" href="#update-panel">
             <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-link"></use></svg>
             Share or update
           </a>
+          <% } %>
         </div>
       </div>
     </div>
@@ -101,7 +114,7 @@
             <dl class="detail-grid">
               <div class="detail-item">
                 <dt>Full name</dt>
-                <dd><%= member.name %></dd>
+                <dd><%= formatMemberName(member) %></dd>
               </div>
               <div class="detail-item">
                 <dt>Flat number</dt>
@@ -314,6 +327,7 @@
         </div>
 
         <aside class="profile-side">
+          <% if (canEdit) { %>
           <section class="panel update-panel" id="update-panel" aria-labelledby="update-title">
             <span class="update-panel-icon" aria-hidden="true"><svg class="icon"><use href="/icons.svg#i-link"></use></svg></span>
             <h2 id="update-title">Share or update this record</h2>
@@ -335,9 +349,10 @@
 
             <p class="update-note">
               <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-shield"></use></svg>
-              <span>Anyone with this link can edit the household’s details, so share it only with the family.</span>
+              <span>Only this flat’s resident account or a society admin can edit this record.</span>
             </p>
           </section>
+          <% } %>
 
           <section class="panel mini-panel" aria-labelledby="glance-mini-title">
             <h2 id="glance-mini-title">At a glance</h2>
