@@ -22,16 +22,14 @@ class ActivityService {
     this.db = db;
   }
 
-  log({ user = null, action, flatNo = null, targetType = null, targetLabel = null, details = null }) {
+  async log({ user = null, action, flatNo = null, targetType = null, targetLabel = null, details = null }) {
     if (!action) return null;
     try {
-      const result = this.db
-        .prepare(
-          `INSERT INTO activity_logs (
-            user_id, username, role, flat_no, action, target_type, target_label, details, created_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        )
-        .run(
+      const result = await this.db.run(
+        `INSERT INTO activity_logs (
+          user_id, username, role, flat_no, action, target_type, target_label, details, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
           user?.id ?? null,
           user?.username || 'system',
           user?.role || null,
@@ -41,7 +39,8 @@ class ActivityService {
           targetLabel ? String(targetLabel).slice(0, 140) : null,
           details ? String(details).slice(0, 300) : null,
           new Date().toISOString(),
-        );
+        ],
+      );
       return Number(result.lastInsertRowid);
     } catch (error) {
       console.error('Could not record activity log:', error.message);
@@ -49,7 +48,7 @@ class ActivityService {
     }
   }
 
-  listLogs({ q = '', action = '', page = 1, pageSize = 25 } = {}) {
+  async listLogs({ q = '', action = '', page = 1, pageSize = 25 } = {}) {
     const conditions = [];
     const params = {};
 
@@ -71,26 +70,24 @@ class ActivityService {
     }
 
     const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
-    const total = Number(
-      this.db.prepare(`SELECT COUNT(*) AS total FROM activity_logs ${where}`).get(params).total,
-    );
+    const countRow = await this.db.get(`SELECT COUNT(*) AS total FROM activity_logs ${where}`, params);
+    const total = Number(countRow.total);
     const totalPages = Math.max(1, Math.ceil(total / pageSize));
     const safePage = Math.min(Math.max(1, Number(page) || 1), totalPages);
     const offset = (safePage - 1) * pageSize;
 
-    const logs = this.db
-      .prepare(
-        `SELECT * FROM activity_logs
-         ${where}
-         ORDER BY created_at DESC, id DESC
-         LIMIT :limit OFFSET :offset`,
-      )
-      .all({ ...params, limit: pageSize, offset })
-      .map((row) => ({
-        ...row,
-        id: Number(row.id),
-        action_label: ACTION_LABELS[row.action] || row.action,
-      }));
+    const rows = await this.db.all(
+      `SELECT * FROM activity_logs
+       ${where}
+       ORDER BY created_at DESC, id DESC
+       LIMIT :limit OFFSET :offset`,
+      { ...params, limit: pageSize, offset },
+    );
+    const logs = rows.map((row) => ({
+      ...row,
+      id: Number(row.id),
+      action_label: ACTION_LABELS[row.action] || row.action,
+    }));
 
     return {
       logs,

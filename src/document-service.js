@@ -145,68 +145,56 @@ class DocumentService {
     };
   }
 
-  listPublished() {
-    return this.db
-      .prepare(
-        `SELECT * FROM documents
-         WHERE is_published = 1
-         ORDER BY sort_order ASC, id ASC`,
-      )
-      .all()
-      .map((row) => this._mapRow(row));
+  async listPublished() {
+    const rows = await this.db.all(
+      `SELECT * FROM documents WHERE is_published = 1 ORDER BY sort_order ASC, id ASC`,
+    );
+    return rows.map((row) => this._mapRow(row));
   }
 
-  listAll() {
-    return this.db
-      .prepare(
-        `SELECT * FROM documents
-         ORDER BY category ASC, sort_order ASC, id DESC`,
-      )
-      .all()
-      .map((row) => this._mapRow(row));
+  async listAll() {
+    const rows = await this.db.all(
+      `SELECT * FROM documents ORDER BY category ASC, sort_order ASC, id DESC`,
+    );
+    return rows.map((row) => this._mapRow(row));
   }
 
-  listCategories() {
-    const custom = this.db
-      .prepare('SELECT name FROM document_categories ORDER BY name COLLATE NOCASE ASC')
-      .all()
-      .map((r) => r.name);
-    const inUse = this.db
-      .prepare('SELECT DISTINCT category FROM documents WHERE category IS NOT NULL AND category <> \'\' ORDER BY category COLLATE NOCASE ASC')
-      .all()
-      .map((r) => r.category);
-    return [...new Set([DEFAULT_CATEGORY, ...custom, ...inUse])];
+  async listCategories() {
+    const customRows = await this.db.all(
+      'SELECT name FROM document_categories ORDER BY name COLLATE NOCASE ASC',
+    );
+    const inUseRows = await this.db.all(
+      "SELECT DISTINCT category FROM documents WHERE category IS NOT NULL AND category <> '' ORDER BY category COLLATE NOCASE ASC",
+    );
+    return [...new Set([DEFAULT_CATEGORY, ...customRows.map((r) => r.name), ...inUseRows.map((r) => r.category)])];
   }
 
-  addCategory(name) {
+  async addCategory(name) {
     const clean = oneLine(name).slice(0, 80);
     if (!clean) throw new DocumentError('Category name is required.');
-    this.db
-      .prepare('INSERT OR IGNORE INTO document_categories (name, created_at) VALUES (?, ?)')
-      .run(clean, new Date().toISOString());
+    await this.db.run(
+      'INSERT OR IGNORE INTO document_categories (name, created_at) VALUES (?, ?)',
+      [clean, new Date().toISOString()],
+    );
     return clean;
   }
 
-  countPublished() {
-    const row = this.db
-      .prepare('SELECT COUNT(*) AS count FROM documents WHERE is_published = 1')
-      .get();
+  async countPublished() {
+    const row = await this.db.get('SELECT COUNT(*) AS count FROM documents WHERE is_published = 1');
     return Number(row.count);
   }
 
-  getById(id) {
+  async getById(id) {
     const documentId = parseDocumentId(id);
     if (!documentId) return null;
-    return this._mapRow(this.db.prepare('SELECT * FROM documents WHERE id = ?').get(documentId));
+    return this._mapRow(await this.db.get('SELECT * FROM documents WHERE id = ?', [documentId]));
   }
 
-  getPublished(id) {
+  async getPublished(id) {
     const documentId = parseDocumentId(id);
     if (!documentId) return null;
     return this._mapRow(
-      this.db
-        .prepare('SELECT * FROM documents WHERE id = ? AND is_published = 1')
-        .get(documentId),
+      await this.db.get('SELECT * FROM documents WHERE id = ? AND is_published = 1', [documentId]),
     );
   }
 
@@ -260,7 +248,7 @@ class DocumentService {
     return text;
   }
 
-  publishDocument(input = {}) {
+  async publishDocument(input = {}) {
     const title = oneLine(input.title).slice(0, 140);
     if (!title) throw new DocumentError('A document title is required.');
 
@@ -305,7 +293,7 @@ class DocumentService {
     if (input.replaceId !== undefined && input.replaceId !== null && input.replaceId !== '') {
       const replaceId = parseDocumentId(input.replaceId);
       if (!replaceId) throw new DocumentError('Invalid document id to replace.');
-      existing = this.getById(replaceId);
+      existing = await this.getById(replaceId);
       if (!existing) throw new DocumentError(`Document ${replaceId} does not exist.`);
     }
 
@@ -314,15 +302,13 @@ class DocumentService {
 
     try {
       if (existing) {
-        this.db
-          .prepare(
-            `UPDATE documents SET
-              title = ?, category = ?, description = ?, filename = ?, original_name = ?,
-              mime_type = ?, size_bytes = ?, published_at = ?, sort_order = ?,
-              is_published = 1, updated_at = ?
-             WHERE id = ?`,
-          )
-          .run(
+        await this.db.run(
+          `UPDATE documents SET
+            title = ?, category = ?, description = ?, filename = ?, original_name = ?,
+            mime_type = ?, size_bytes = ?, published_at = ?, sort_order = ?,
+            is_published = 1, updated_at = ?
+           WHERE id = ?`,
+          [
             title,
             category,
             description,
@@ -334,21 +320,20 @@ class DocumentService {
             sortOrder,
             now,
             existing.id,
-          );
+          ],
+        );
         if (existing.filename && existing.filename !== filename) {
           this._removeFile(existing.filename);
         }
         return this.getById(existing.id);
       }
 
-      const result = this.db
-        .prepare(
-          `INSERT INTO documents (
-            title, category, description, filename, original_name, mime_type,
-            size_bytes, published_at, sort_order, is_published, created_at, updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
-        )
-        .run(
+      const result = await this.db.run(
+        `INSERT INTO documents (
+          title, category, description, filename, original_name, mime_type,
+          size_bytes, published_at, sort_order, is_published, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
+        [
           title,
           category,
           description,
@@ -360,21 +345,22 @@ class DocumentService {
           sortOrder,
           now,
           now,
-        );
-      return this.getById(Number(result.lastInsertRowid));
+        ],
+      );
+      return this.getById(result.lastInsertRowid);
     } catch (error) {
       this._removeFile(filename);
       throw error;
     }
   }
 
-  removeDocument(id) {
+  async removeDocument(id) {
     const documentId = parseDocumentId(id);
     if (!documentId) return false;
-    const existing = this.getById(documentId);
+    const existing = await this.getById(documentId);
     if (!existing) return false;
 
-    const result = this.db.prepare('DELETE FROM documents WHERE id = ?').run(documentId);
+    const result = await this.db.run('DELETE FROM documents WHERE id = ?', [documentId]);
     if (Number(result.changes) > 0) {
       this._removeFile(existing.filename);
       return true;
@@ -386,8 +372,8 @@ class DocumentService {
    * Seed a few clearly marked sample documents when the table is empty.
    * Never overwrites real documents.
    */
-  seedIfEmpty() {
-    const existing = this.db.prepare('SELECT COUNT(*) AS count FROM documents').get();
+  async seedIfEmpty() {
+    const existing = await this.db.get('SELECT COUNT(*) AS count FROM documents');
     if (Number(existing.count) > 0) return 0;
 
     const now = Date.now();
@@ -395,8 +381,8 @@ class DocumentService {
     const createdFiles = [];
 
     try {
-      withTransaction(this.db, () => {
-        SEED_DOCUMENTS.forEach((doc) => {
+      await withTransaction(this.db, async (tx) => {
+        for (const doc of SEED_DOCUMENTS) {
           const buffer = buildSimplePdf(doc.title, [
             'Yamuna Krupa CHS',
             'Sector 20, Airoli, Navi Mumbai 400708',
@@ -410,14 +396,12 @@ class DocumentService {
           const timestamp = new Date(now - doc.daysAgo * day).toISOString();
           const publishedAt = timestamp.slice(0, 10);
 
-          this.db
-            .prepare(
-              `INSERT INTO documents (
-                title, category, description, filename, original_name, mime_type,
-                size_bytes, published_at, sort_order, is_published, created_at, updated_at
-              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
-            )
-            .run(
+          await tx.run(
+            `INSERT INTO documents (
+              title, category, description, filename, original_name, mime_type,
+              size_bytes, published_at, sort_order, is_published, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
+            [
               doc.title,
               doc.category,
               doc.description,
@@ -429,8 +413,9 @@ class DocumentService {
               doc.sort_order,
               timestamp,
               timestamp,
-            );
-        });
+            ],
+          );
+        }
       });
       return createdFiles.length;
     } catch (error) {

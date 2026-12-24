@@ -1,7 +1,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { DatabaseSync } = require('node:sqlite');
+const { createClient } = require('@libsql/client');
 
 const SCHEMA = `
   CREATE TABLE IF NOT EXISTS members (
@@ -18,6 +18,10 @@ const SCHEMA = `
     occupation TEXT,
     dob TEXT,
     blood_group TEXT,
+    salutation TEXT,
+    joint_owner_salutation TEXT,
+    joint_owner_name TEXT,
+    carpet_area TEXT,
     update_token TEXT NOT NULL UNIQUE,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
@@ -132,50 +136,82 @@ const SCHEMA = `
   );
 `;
 
-function openDatabase(dbPath) {
-  if (dbPath !== ':memory:') {
+function wrapExecutor(execObj, rawClient = null) {
+  return {
+    raw: rawClient || execObj,
+    async get(sql, args = []) {
+      const res = await execObj.execute({ sql, args });
+      return res.rows[0] || null;
+    },
+    async all(sql, args = []) {
+      const res = await execObj.execute({ sql, args });
+      return res.rows;
+    },
+    async run(sql, args = []) {
+      const res = await execObj.execute({ sql, args });
+      return {
+        lastInsertRowid: res.lastInsertRowid != null ? Number(res.lastInsertRowid) : 0,
+        changes: Number(res.rowsAffected || 0),
+      };
+    },
+    async exec(sql) {
+      if (typeof execObj.executeMultiple === 'function') {
+        return execObj.executeMultiple(sql);
+      }
+      return execObj.execute(sql);
+    },
+    close() {
+      if (rawClient && typeof rawClient.close === 'function') {
+        rawClient.close();
+      }
+    },
+  };
+}
+
+async function openDatabase(dbPath, { tursoUrl = '', tursoAuthToken = '' } = {}) {
+  let client;
+  if (tursoUrl) {
+    client = createClient({
+      url: tursoUrl,
+      authToken: tursoAuthToken || undefined,
+    });
+  } else if (dbPath === ':memory:') {
+    client = createClient({ url: ':memory:' });
+  } else {
     fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+    const fileUrl = `file:${path.resolve(dbPath).replace(/\\/g, '/')}`;
+    client = createClient({ url: fileUrl });
   }
 
-  const db = new DatabaseSync(dbPath);
-  db.exec('PRAGMA foreign_keys = ON;');
-  db.exec('PRAGMA busy_timeout = 5000;');
-  if (dbPath !== ':memory:') {
-    db.exec('PRAGMA journal_mode = WAL;');
-    db.exec('PRAGMA synchronous = NORMAL;');
-  }
-  db.exec(SCHEMA);
-  const userCols = db.prepare('PRAGMA table_info(users)').all();
+  const db = wrapExecutor(client, client);
+  await db.exec('PRAGMA foreign_keys = ON;');
+  await db.exec(SCHEMA);
+
+  const userCols = await db.all('PRAGMA table_info(users)');
   if (!userCols.some((col) => col.name === 'member_id')) {
-    db.exec('ALTER TABLE users ADD COLUMN member_id INTEGER REFERENCES members(id) ON DELETE SET NULL;');
+    await db.exec('ALTER TABLE users ADD COLUMN member_id INTEGER REFERENCES members(id) ON DELETE SET NULL;');
   }
-  const memberCols = db.prepare('PRAGMA table_info(members)').all();
-  if (!memberCols.some((col) => col.name === 'salutation')) {
-    db.exec('ALTER TABLE members ADD COLUMN salutation TEXT;');
-  }
-  if (!memberCols.some((col) => col.name === 'joint_owner_salutation')) {
-    db.exec('ALTER TABLE members ADD COLUMN joint_owner_salutation TEXT;');
-  }
-  if (!memberCols.some((col) => col.name === 'joint_owner_name')) {
-    db.exec('ALTER TABLE members ADD COLUMN joint_owner_name TEXT;');
-  }
-  if (!memberCols.some((col) => col.name === 'carpet_area')) {
-    db.exec('ALTER TABLE members ADD COLUMN carpet_area TEXT;');
+  const memberCols = await db.all('PRAGMA table_info(members)');
+  for (const colName of ['salutation', 'joint_owner_salutation', 'joint_owner_name', 'carpet_area']) {
+    if (!memberCols.some((col) => col.name === colName)) {
+      await db.exec(`ALTER TABLE members ADD COLUMN ${colName} TEXT;`);
+    }
   }
   return db;
 }
 
-function withTransaction(db, work) {
-  db.exec('BEGIN IMMEDIATE');
+async function withTransaction(db, work) {
+  const tx = await db.raw.transaction('write');
+  const txDb = wrapExecutor(tx, db.raw);
   try {
-    const result = work();
-    db.exec('COMMIT');
+    const result = await work(txDb);
+    await tx.commit();
     return result;
   } catch (error) {
     try {
-      db.exec('ROLLBACK');
+      await tx.rollback();
     } catch {
-      // Ignore rollback errors and surface the original failure.
+      // Ignore rollback errors
     }
     throw error;
   }
@@ -223,28 +259,6 @@ const SEED_MEMBERS = [
     vehicles: [{ type: '4W', model: 'Maruti Suzuki Baleno', number: 'MH12 EF 7734' }],
   },
   {
-    flat_no: 'A-203',
-    self_occupied: 1,
-    name: 'Imran Qureshi',
-    address: 'A-203, Yamuna Krupa CHS, Sector 20, Airoli, Navi Mumbai 400708',
-    care_of: 'Mr. Salim Qureshi',
-    mobile: '9824012345',
-    whatsapp: '9824012345',
-    email: 'imran.qureshi@example.com',
-    occupation: 'Regional Sales Manager',
-    dob: '1978-12-05',
-    blood_group: 'B+',
-    family: [
-      { name: 'Farah Qureshi', relation: 'Spouse', dob: '1982-05-22', blood_group: 'B+', occupation: 'Home Chef', mobile: '9824012346' },
-      { name: 'Zoya Qureshi', relation: 'Daughter', dob: '2010-09-17', blood_group: 'B+', occupation: 'Student', mobile: null },
-      { name: 'Ayaan Qureshi', relation: 'Son', dob: '2014-02-02', blood_group: 'O+', occupation: 'Student', mobile: null },
-    ],
-    vehicles: [
-      { type: '4W', model: 'Toyota Innova Crysta', number: 'MH12 GH 2210' },
-      { type: '2W', model: 'Hero Splendor Plus', number: 'MH12 KL 8842' },
-    ],
-  },
-  {
     flat_no: 'B-101',
     self_occupied: 0,
     name: 'Priya Deshmukh',
@@ -258,233 +272,76 @@ const SEED_MEMBERS = [
     blood_group: 'O+',
     family: [
       { name: 'Rohan Deshmukh', relation: 'Spouse', dob: '1989-04-02', blood_group: 'A+', occupation: 'Data Analyst', mobile: '9825012346' },
-      { name: 'Myra Deshmukh', relation: 'Daughter', dob: '2021-10-11', blood_group: 'O+', occupation: null, mobile: null },
     ],
     vehicles: [{ type: '2W', model: 'TVS Jupiter', number: 'MH12 MN 4517' }],
   },
-  {
-    flat_no: 'B-102',
-    self_occupied: 1,
-    name: 'Dr. Anil Kulkarni',
-    address: 'B-102, Yamuna Krupa CHS, Sector 20, Airoli, Navi Mumbai 400708',
-    care_of: 'Late Shri Dattatray Kulkarni',
-    mobile: '9826012345',
-    whatsapp: '9826012345',
-    email: 'anil.kulkarni@example.com',
-    occupation: 'Consultant Physician, Sahyadri Clinic',
-    dob: '1969-11-30',
-    blood_group: 'A+',
-    family: [
-      { name: 'Dr. Sunita Kulkarni', relation: 'Spouse', dob: '1972-02-14', blood_group: 'A+', occupation: 'Professor of Botany', mobile: '9826012346' },
-      { name: 'Nikhil Kulkarni', relation: 'Son', dob: '2001-06-25', blood_group: 'O+', occupation: 'Medical Intern', mobile: '9826012347' },
-    ],
-    vehicles: [
-      { type: '4W', model: 'Honda City', number: 'MH12 PQ 1108' },
-      { type: '4W', model: 'Maruti Suzuki Swift', number: 'MH12 RS 5633' },
-    ],
-  },
-  {
-    flat_no: 'B-204',
-    self_occupied: 1,
-    name: 'Suresh Patil',
-    address: 'B-204, Yamuna Krupa CHS, Sector 20, Airoli, Navi Mumbai 400708',
-    care_of: 'Shri Bhausaheb Patil',
-    mobile: '9827012345',
-    whatsapp: '9827012345',
-    email: 'suresh.patil@example.com',
-    occupation: 'Bank Branch Manager',
-    dob: '1974-03-09',
-    blood_group: 'B+',
-    family: [
-      { name: 'Kavita Patil', relation: 'Spouse', dob: '1977-10-20', blood_group: 'B+', occupation: 'School Teacher', mobile: '9827012346' },
-      { name: 'Om Patil', relation: 'Son', dob: '2007-01-19', blood_group: 'B+', occupation: 'Student', mobile: null },
-    ],
-    vehicles: [{ type: '2W', model: 'Bajaj Pulsar 150', number: 'MH12 TU 3376' }],
-  },
-  {
-    flat_no: 'C-101',
-    self_occupied: 0,
-    name: 'Neha Mehta',
-    address: 'C-101, Yamuna Krupa CHS, Sector 20, Airoli, Navi Mumbai 400708',
-    care_of: 'Mrs. R. Shah (Owner)',
-    mobile: '9828012345',
-    whatsapp: '9828012345',
-    email: 'neha.mehta@example.com',
-    occupation: 'Marketing Consultant',
-    dob: '1988-06-11',
-    blood_group: 'AB+',
-    family: [
-      { name: 'Vikram Mehta', relation: 'Spouse', dob: '1986-09-28', blood_group: 'AB+', occupation: 'Software Architect', mobile: '9828012346' },
-    ],
-    vehicles: [{ type: '4W', model: 'Tata Nexon EV', number: 'MH12 VW 9042' }],
-  },
-  {
-    flat_no: 'C-202',
-    self_occupied: 1,
-    name: 'Mohammed Salim',
-    address: 'C-202, Yamuna Krupa CHS, Sector 20, Airoli, Navi Mumbai 400708',
-    care_of: 'Late Shri Abdul Karim',
-    mobile: '9829012345',
-    whatsapp: '9829012345',
-    email: 'mohammed.salim@example.com',
-    occupation: 'Proprietor, Salim Textiles',
-    dob: '1966-02-25',
-    blood_group: 'O+',
-    family: [
-      { name: 'Rukhsana Salim', relation: 'Spouse', dob: '1970-08-12', blood_group: 'O+', occupation: 'Homemaker', mobile: '9829012346' },
-      { name: 'Sara Salim', relation: 'Daughter', dob: '2003-12-01', blood_group: 'A+', occupation: 'Law Student', mobile: null },
-      { name: 'Rehan Salim', relation: 'Son', dob: '2006-04-15', blood_group: 'O+', occupation: 'Student', mobile: null },
-    ],
-    vehicles: [{ type: '4W', model: 'Skoda Slavia', number: 'MH12 XY 6159' }],
-  },
-  {
-    flat_no: 'C-304',
-    self_occupied: 1,
-    name: 'Lakshmi Narayanan',
-    address: 'C-304, Yamuna Krupa CHS, Sector 20, Airoli, Navi Mumbai 400708',
-    care_of: 'Late Shri R. Narayanan',
-    mobile: '9830012345',
-    whatsapp: null,
-    email: 'lakshmi.narayanan@example.com',
-    occupation: 'Retired School Principal',
-    dob: '1958-09-05',
-    blood_group: 'A+',
-    family: [
-      { name: 'Ramesh Narayanan', relation: 'Spouse', dob: '1956-01-18', blood_group: 'A+', occupation: 'Retired Bank Officer', mobile: '9830012346' },
-    ],
-    vehicles: [],
-  },
-  {
-    flat_no: 'D-101',
-    self_occupied: 1,
-    name: 'Harpreet Singh',
-    address: 'D-101, Yamuna Krupa CHS, Sector 20, Airoli, Navi Mumbai 400708',
-    care_of: 'Sardar Mohan Singh',
-    mobile: '9831012345',
-    whatsapp: '9831012345',
-    email: 'harpreet.singh@example.com',
-    occupation: 'Logistics Entrepreneur',
-    dob: '1980-04-23',
-    blood_group: 'B+',
-    family: [
-      { name: 'Simran Kaur', relation: 'Spouse', dob: '1984-11-09', blood_group: 'B+', occupation: 'Interior Designer', mobile: '9831012346' },
-      { name: 'Gurman Singh', relation: 'Son', dob: '2008-07-30', blood_group: 'B+', occupation: 'Student', mobile: null },
-      { name: 'Japji Kaur', relation: 'Daughter', dob: '2013-12-21', blood_group: 'O+', occupation: 'Student', mobile: null },
-    ],
-    vehicles: [
-      { type: '4W', model: 'Mahindra XUV700', number: 'MH12 ZA 4408' },
-      { type: '2W', model: 'Royal Enfield Classic 350', number: 'MH12 BC 9305' },
-    ],
-  },
-  {
-    flat_no: 'D-203',
-    self_occupied: 0,
-    name: 'Aditi Bose',
-    address: 'D-203, Yamuna Krupa CHS, Sector 20, Airoli, Navi Mumbai 400708',
-    care_of: 'Mr. A. Chatterjee (Owner)',
-    mobile: '9832012345',
-    whatsapp: '9832012345',
-    email: 'aditi.bose@example.com',
-    occupation: 'Content Strategist',
-    dob: '1994-02-17',
-    blood_group: 'AB-',
-    family: [],
-    vehicles: [{ type: '2W', model: 'Ola S1 Pro', number: 'MH12 DE 2071' }],
-  },
-  {
-    flat_no: 'D-402',
-    self_occupied: 1,
-    name: "Joseph D'Souza",
-    address: "D-402, Yamuna Krupa CHS, Sector 20, Airoli, Navi Mumbai 400708",
-    care_of: "Late Shri Anthony D'Souza",
-    mobile: '9833012345',
-    whatsapp: '9833012345',
-    email: 'joseph.dsouza@example.com',
-    occupation: "Chief Accountant, St. Mary's College",
-    dob: '1971-12-08',
-    blood_group: 'O-',
-    family: [
-      { name: "Mary D'Souza", relation: 'Spouse', dob: '1975-06-30', blood_group: 'O-', occupation: 'Librarian', mobile: '9833012346' },
-      { name: "Aaron D'Souza", relation: 'Son', dob: '2004-09-12', blood_group: 'O+', occupation: 'Student', mobile: null },
-    ],
-    vehicles: [{ type: '4W', model: 'Volkswagen Virtus', number: 'MH12 FG 7283' }],
-  },
 ];
 
-/**
- * Insert realistic demo households the first time the database is created.
- * Pass seed=false (or SEED_DEMO=false) for an empty database.
- */
-function seedDatabase(db) {
-  const existing = db.prepare('SELECT COUNT(*) AS count FROM members').get();
-  if (existing.count > 0) return 0;
-
-  const insertMember = db.prepare(`
-    INSERT INTO members (
-      flat_no, self_occupied, photo, name, address, care_of, mobile, whatsapp,
-      email, occupation, dob, blood_group, update_token, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `);
-  const insertFamily = db.prepare(`
-    INSERT INTO family_members (
-      member_id, name, relation, dob, blood_group, occupation, mobile, photo, position
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `);
-  const insertVehicle = db.prepare(`
-    INSERT INTO vehicles (member_id, type, model, number, position) VALUES (?, ?, ?, ?, ?)
-  `);
+async function seedDatabase(db) {
+  const existing = await db.get('SELECT COUNT(*) AS count FROM members');
+  if (Number(existing.count) > 0) return 0;
 
   const now = Date.now();
   const day = 24 * 60 * 60 * 1000;
 
-  withTransaction(db, () => {
-    SEED_MEMBERS.forEach((member, index) => {
+  await withTransaction(db, async (tx) => {
+    for (let index = 0; index < SEED_MEMBERS.length; index += 1) {
+      const member = SEED_MEMBERS[index];
       const created = new Date(now - (160 - index * 9) * day).toISOString();
       const updated = new Date(now - (index % 5) * day - 3600 * 1000).toISOString();
-      const result = insertMember.run(
-        member.flat_no,
-        member.self_occupied,
-        null,
-        member.name,
-        member.address,
-        member.care_of,
-        member.mobile,
-        member.whatsapp,
-        member.email,
-        member.occupation,
-        member.dob,
-        member.blood_group,
-        crypto.randomBytes(18).toString('base64url'),
-        created,
-        updated,
+      const result = await tx.run(
+        `INSERT INTO members (
+          flat_no, self_occupied, photo, name, address, care_of, mobile, whatsapp,
+          email, occupation, dob, blood_group, update_token, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          member.flat_no,
+          member.self_occupied,
+          null,
+          member.name,
+          member.address,
+          member.care_of,
+          member.mobile,
+          member.whatsapp,
+          member.email,
+          member.occupation,
+          member.dob,
+          member.blood_group,
+          crypto.randomBytes(18).toString('base64url'),
+          created,
+          updated,
+        ],
       );
 
-      const memberId = Number(result.lastInsertRowid);
-      member.family.forEach((relative, position) => {
-        insertFamily.run(
-          memberId,
-          relative.name,
-          relative.relation,
-          relative.dob,
-          relative.blood_group,
-          relative.occupation,
-          relative.mobile,
-          null,
-          position,
+      const memberId = result.lastInsertRowid;
+      for (let pos = 0; pos < member.family.length; pos += 1) {
+        const relative = member.family[pos];
+        await tx.run(
+          `INSERT INTO family_members (
+            member_id, name, relation, dob, blood_group, occupation, mobile, photo, position
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [memberId, relative.name, relative.relation, relative.dob, relative.blood_group, relative.occupation, relative.mobile, null, pos],
         );
-      });
-      member.vehicles.forEach((vehicle, position) => {
-        insertVehicle.run(memberId, vehicle.type, vehicle.model, vehicle.number, position);
-      });
-    });
+      }
+      for (let pos = 0; pos < member.vehicles.length; pos += 1) {
+        const vehicle = member.vehicles[pos];
+        await tx.run(
+          `INSERT INTO vehicles (member_id, type, model, number, position) VALUES (?, ?, ?, ?, ?)`,
+          [memberId, vehicle.type, vehicle.model, vehicle.number, pos],
+        );
+      }
+    }
   });
 
   return SEED_MEMBERS.length;
 }
 
-function initDatabase(config) {
-  const db = openDatabase(config.dbPath);
-  if (config.seedDemo) seedDatabase(db);
+async function initDatabase(config) {
+  const db = await openDatabase(config.dbPath, {
+    tursoUrl: config.tursoUrl,
+    tursoAuthToken: config.tursoAuthToken,
+  });
+  if (config.seedDemo) await seedDatabase(db);
   return db;
 }
 

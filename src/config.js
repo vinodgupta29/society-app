@@ -30,6 +30,8 @@ function getConfig(overrides = {}) {
     rootDir: ROOT_DIR,
     port: Number(env.PORT) || 3000,
     dbPath: env.DATABASE_PATH || path.join(ROOT_DIR, 'data', 'society.db'),
+    tursoUrl: env.TURSO_DATABASE_URL ? String(env.TURSO_DATABASE_URL).trim() : '',
+    tursoAuthToken: env.TURSO_AUTH_TOKEN ? String(env.TURSO_AUTH_TOKEN).trim() : '',
     uploadDir: env.UPLOAD_DIR || path.join(ROOT_DIR, 'data', 'uploads'),
     documentDir: env.DOCUMENT_DIR || path.join(ROOT_DIR, 'data', 'documents'),
     seedDemo: env.SEED_DEMO !== 'false',

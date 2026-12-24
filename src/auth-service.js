@@ -74,38 +74,34 @@ class AuthService {
     };
   }
 
-  _defaultResidentMemberId() {
-    const a101 = this.db
-      .prepare("SELECT id FROM members WHERE flat_no = 'A-101' COLLATE NOCASE LIMIT 1")
-      .get();
+  async _defaultResidentMemberId() {
+    const a101 = await this.db.get("SELECT id FROM members WHERE flat_no = 'A-101' COLLATE NOCASE LIMIT 1");
     if (a101) return Number(a101.id);
-    const first = this.db.prepare('SELECT id FROM members ORDER BY id ASC LIMIT 1').get();
+    const first = await this.db.get('SELECT id FROM members ORDER BY id ASC LIMIT 1');
     return first ? Number(first.id) : null;
   }
 
-  seedDefaultUsers({ adminUsername, adminPassword, residentUsername, residentPassword }) {
-    const existing = this.db.prepare('SELECT COUNT(*) AS count FROM users').get();
-    const residentMemberId = this._defaultResidentMemberId();
+  async seedDefaultUsers({ adminUsername, adminPassword, residentUsername, residentPassword }) {
+    const existing = await this.db.get('SELECT COUNT(*) AS count FROM users');
+    const residentMemberId = await this._defaultResidentMemberId();
 
     if (Number(existing.count) > 0) {
-      // Ensure existing demo resident user is linked to a flat when upgraded from an older DB.
       if (residentMemberId) {
-        this.db
-          .prepare(
-            "UPDATE users SET member_id = ? WHERE role = 'resident' AND member_id IS NULL AND username = ? COLLATE NOCASE",
-          )
-          .run(residentMemberId, String(residentUsername || 'resident').trim());
+        await this.db.run(
+          "UPDATE users SET member_id = ? WHERE role = 'resident' AND member_id IS NULL AND username = ? COLLATE NOCASE",
+          [residentMemberId, String(residentUsername || 'resident').trim()],
+        );
       }
       return 0;
     }
 
     const now = new Date().toISOString();
-    const insert = this.db.prepare(`
+    const insertSql = `
       INSERT INTO users (username, password_hash, role, display_name, member_id, created_at, updated_at)
       VALUES (?, ?, ?, ?, ?, ?, ?)
-    `);
+    `;
 
-    insert.run(
+    await this.db.run(insertSql, [
       String(adminUsername || 'admin').trim(),
       hashPassword(adminPassword || 'admin123'),
       'admin',
@@ -113,8 +109,8 @@ class AuthService {
       null,
       now,
       now,
-    );
-    insert.run(
+    ]);
+    await this.db.run(insertSql, [
       String(residentUsername || 'resident').trim(),
       hashPassword(residentPassword || 'resident123'),
       'resident',
@@ -126,140 +122,114 @@ class AuthService {
     return 2;
   }
 
-  authenticate(username, password) {
+  async authenticate(username, password) {
     const cleanUser = String(username || '').trim();
     const rawPass = String(password || '');
     if (!cleanUser || !rawPass) return null;
 
-    const row = this.db
-      .prepare(
-        `SELECT u.*, m.flat_no
-         FROM users u
-         LEFT JOIN members m ON m.id = u.member_id
-         WHERE u.username = ? COLLATE NOCASE`,
-      )
-      .get(cleanUser);
+    const row = await this.db.get(
+      `SELECT u.*, m.flat_no
+       FROM users u
+       LEFT JOIN members m ON m.id = u.member_id
+       WHERE u.username = ? COLLATE NOCASE`,
+      [cleanUser],
+    );
     if (row && verifyPassword(rawPass, row.password_hash)) {
       return this._mapUser(row);
     }
 
-    // Temporary flat-number login: allow residents to sign in with their flat no.
-    // (e.g. B202, b202, B-202) and the same value as password.
     const compactInput = cleanUser.toUpperCase().replace(/[^A-Z0-9]/g, '');
     const compactPass = rawPass.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
     if (!compactInput || compactInput !== compactPass) return null;
 
-    const memberRow = this.db
-      .prepare(
-        `SELECT id, flat_no, name
-         FROM members
-         WHERE UPPER(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(flat_no, '-', ''), ' ', ''), '/', ''), '.', ''), '_', '')) = ?
-         LIMIT 1`,
-      )
-      .get(compactInput);
+    const memberRow = await this.db.get(
+      `SELECT id, flat_no, name
+       FROM members
+       WHERE UPPER(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(flat_no, '-', ''), ' ', ''), '/', ''), '.', ''), '_', '')) = ?
+       LIMIT 1`,
+      [compactInput],
+    );
     if (!memberRow) return null;
 
-    let residentUser = this.db
-      .prepare(
-        `SELECT u.*, m.flat_no
-         FROM users u
-         LEFT JOIN members m ON m.id = u.member_id
-         WHERE u.member_id = ? AND u.role = 'resident'
-         LIMIT 1`,
-      )
-      .get(Number(memberRow.id));
+    let residentUser = await this.db.get(
+      `SELECT u.*, m.flat_no
+       FROM users u
+       LEFT JOIN members m ON m.id = u.member_id
+       WHERE u.member_id = ? AND u.role = 'resident'
+       LIMIT 1`,
+      [Number(memberRow.id)],
+    );
 
     if (!residentUser) {
       const now = new Date().toISOString();
-      const username = compactInput.toLowerCase();
-      const existingByName = this.db
-        .prepare('SELECT id FROM users WHERE username = ? COLLATE NOCASE')
-        .get(username);
+      const uname = compactInput.toLowerCase();
+      const existingByName = await this.db.get('SELECT id FROM users WHERE username = ? COLLATE NOCASE', [uname]);
       if (existingByName) {
-        this.db
-          .prepare('UPDATE users SET member_id = ?, updated_at = ? WHERE id = ?')
-          .run(Number(memberRow.id), now, Number(existingByName.id));
-        residentUser = this.db
-          .prepare(
-            `SELECT u.*, m.flat_no
-             FROM users u
-             LEFT JOIN members m ON m.id = u.member_id
-             WHERE u.id = ?`,
-          )
-          .get(Number(existingByName.id));
+        await this.db.run('UPDATE users SET member_id = ?, updated_at = ? WHERE id = ?', [
+          Number(memberRow.id),
+          now,
+          Number(existingByName.id),
+        ]);
+        residentUser = await this.db.get(
+          `SELECT u.*, m.flat_no FROM users u LEFT JOIN members m ON m.id = u.member_id WHERE u.id = ?`,
+          [Number(existingByName.id)],
+        );
       } else {
-        const result = this.db
-          .prepare(
-            `INSERT INTO users (username, password_hash, role, display_name, member_id, created_at, updated_at)
-             VALUES (?, ?, 'resident', ?, ?, ?, ?)`,
-          )
-          .run(
-            username,
-            hashPassword(compactInput),
-            memberRow.name || `Flat ${memberRow.flat_no}`,
-            Number(memberRow.id),
-            now,
-            now,
-          );
-        residentUser = this.db
-          .prepare(
-            `SELECT u.*, m.flat_no
-             FROM users u
-             LEFT JOIN members m ON m.id = u.member_id
-             WHERE u.id = ?`,
-          )
-          .get(Number(result.lastInsertRowid));
+        const result = await this.db.run(
+          `INSERT INTO users (username, password_hash, role, display_name, member_id, created_at, updated_at)
+           VALUES (?, ?, 'resident', ?, ?, ?, ?)`,
+          [uname, hashPassword(compactInput), memberRow.name || `Flat ${memberRow.flat_no}`, Number(memberRow.id), now, now],
+        );
+        residentUser = await this.db.get(
+          `SELECT u.*, m.flat_no FROM users u LEFT JOIN members m ON m.id = u.member_id WHERE u.id = ?`,
+          [result.lastInsertRowid],
+        );
       }
     }
 
     return this._mapUser(residentUser);
   }
 
-  createSession(userId, ttlMs = this.sessionTtlMs) {
+  async createSession(userId, ttlMs = this.sessionTtlMs) {
     const token = crypto.randomBytes(32).toString('base64url');
     const tokenHash = hashSessionToken(token);
     const now = Date.now();
     const createdAt = new Date(now).toISOString();
     const expiresAt = new Date(now + ttlMs).toISOString();
 
-    this.db.prepare('DELETE FROM sessions WHERE expires_at <= ?').run(createdAt);
-    this.db
-      .prepare(
-        `INSERT INTO sessions (token_hash, user_id, expires_at, created_at)
-         VALUES (?, ?, ?, ?)`,
-      )
-      .run(tokenHash, Number(userId), expiresAt, createdAt);
+    await this.db.run('DELETE FROM sessions WHERE expires_at <= ?', [createdAt]);
+    await this.db.run(
+      `INSERT INTO sessions (token_hash, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)`,
+      [tokenHash, Number(userId), expiresAt, createdAt],
+    );
 
     return { token, expiresAt };
   }
 
-  getSessionUser(token) {
+  async getSessionUser(token) {
     if (!token || typeof token !== 'string' || token.length < 20) return null;
     const tokenHash = hashSessionToken(token);
-    const row = this.db
-      .prepare(
-        `SELECT s.expires_at, u.id, u.username, u.role, u.display_name, u.member_id, m.flat_no
-         FROM sessions s
-         INNER JOIN users u ON u.id = s.user_id
-         LEFT JOIN members m ON m.id = u.member_id
-         WHERE s.token_hash = ?`,
-      )
-      .get(tokenHash);
+    const row = await this.db.get(
+      `SELECT s.expires_at, u.id, u.username, u.role, u.display_name, u.member_id, m.flat_no
+       FROM sessions s
+       INNER JOIN users u ON u.id = s.user_id
+       LEFT JOIN members m ON m.id = u.member_id
+       WHERE s.token_hash = ?`,
+      [tokenHash],
+    );
     if (!row) return null;
 
     if (Date.parse(row.expires_at) <= Date.now()) {
-      this.db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(tokenHash);
+      await this.db.run('DELETE FROM sessions WHERE token_hash = ?', [tokenHash]);
       return null;
     }
 
     return this._mapUser(row);
   }
 
-  destroySession(token) {
+  async destroySession(token) {
     if (!token || typeof token !== 'string') return false;
-    const result = this.db
-      .prepare('DELETE FROM sessions WHERE token_hash = ?')
-      .run(hashSessionToken(token));
+    const result = await this.db.run('DELETE FROM sessions WHERE token_hash = ?', [hashSessionToken(token)]);
     return Number(result.changes) > 0;
   }
 }

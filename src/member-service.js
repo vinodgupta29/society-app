@@ -43,14 +43,12 @@ class MemberService {
     this.db = db;
   }
 
-  getStats() {
-    const members = this.db
-      .prepare(
-        `SELECT COUNT(*) AS households, COALESCE(SUM(self_occupied), 0) AS self_occupied FROM members`,
-      )
-      .get();
-    const family = this.db.prepare('SELECT COUNT(*) AS count FROM family_members').get();
-    const vehicles = this.db.prepare('SELECT COUNT(*) AS count FROM vehicles').get();
+  async getStats() {
+    const members = await this.db.get(
+      `SELECT COUNT(*) AS households, COALESCE(SUM(self_occupied), 0) AS self_occupied FROM members`,
+    );
+    const family = await this.db.get('SELECT COUNT(*) AS count FROM family_members');
+    const vehicles = await this.db.get('SELECT COUNT(*) AS count FROM vehicles');
 
     const households = Number(members.households);
     const familyMembers = Number(family.count);
@@ -68,7 +66,7 @@ class MemberService {
   /**
    * Paginated directory query. Filter values are always bound as parameters.
    */
-  listMembers({ q = '', wing = '', occupancy = '', blood = '', page = 1, pageSize = 8 } = {}) {
+  async listMembers({ q = '', wing = '', occupancy = '', blood = '', page = 1, pageSize = 8 } = {}) {
     const conditions = [];
     const params = {};
 
@@ -117,36 +115,33 @@ class MemberService {
 
     const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
 
-    const total = Number(
-      this.db.prepare(`SELECT COUNT(*) AS total FROM members m ${where}`).get(params).total,
-    );
+    const countRow = await this.db.get(`SELECT COUNT(*) AS total FROM members m ${where}`, params);
+    const total = Number(countRow.total);
     const totalPages = Math.max(1, Math.ceil(total / pageSize));
     const safePage = Math.min(Math.max(1, Number(page) || 1), totalPages);
     const offset = (safePage - 1) * pageSize;
 
-    const members = this.db
-      .prepare(
-        `SELECT m.*,
-          (SELECT COUNT(*) FROM family_members f WHERE f.member_id = m.id) AS family_count,
-          (SELECT COUNT(*) FROM vehicles v WHERE v.member_id = m.id) AS vehicle_count
-        FROM members m
-        ${where}
-        ORDER BY m.flat_no COLLATE NOCASE ASC, m.id ASC
-        LIMIT :limit OFFSET :offset`,
-      )
-      .all({ ...params, limit: pageSize, offset });
+    const members = await this.db.all(
+      `SELECT m.*,
+        (SELECT COUNT(*) FROM family_members f WHERE f.member_id = m.id) AS family_count,
+        (SELECT COUNT(*) FROM vehicles v WHERE v.member_id = m.id) AS vehicle_count
+      FROM members m
+      ${where}
+      ORDER BY m.flat_no COLLATE NOCASE ASC, m.id ASC
+      LIMIT :limit OFFSET :offset`,
+      { ...params, limit: pageSize, offset },
+    );
 
     const matchedFamilyByMember = new Map();
     if (blood && members.length > 0) {
       const ids = members.map((m) => m.id);
-      const famRows = this.db
-        .prepare(
-          `SELECT member_id, name, relation, blood_group, mobile
-           FROM family_members
-           WHERE blood_group = ? AND member_id IN (${ids.map(() => '?').join(', ')})
-           ORDER BY position ASC, id ASC`,
-        )
-        .all(blood, ...ids);
+      const famRows = await this.db.all(
+        `SELECT member_id, name, relation, blood_group, mobile
+         FROM family_members
+         WHERE blood_group = ? AND member_id IN (${ids.map(() => '?').join(', ')})
+         ORDER BY position ASC, id ASC`,
+        [blood, ...ids],
+      );
       famRows.forEach((row) => {
         const key = Number(row.member_id);
         if (!matchedFamilyByMember.has(key)) matchedFamilyByMember.set(key, []);
@@ -170,14 +165,16 @@ class MemberService {
     };
   }
 
-  _hydrateMember(row) {
+  async _hydrateMember(row) {
     if (!row) return null;
-    const family = this.db
-      .prepare('SELECT * FROM family_members WHERE member_id = ? ORDER BY position ASC, id ASC')
-      .all(row.id);
-    const vehicles = this.db
-      .prepare('SELECT * FROM vehicles WHERE member_id = ? ORDER BY position ASC, id ASC')
-      .all(row.id);
+    const family = await this.db.all(
+      'SELECT * FROM family_members WHERE member_id = ? ORDER BY position ASC, id ASC',
+      [row.id],
+    );
+    const vehicles = await this.db.all(
+      'SELECT * FROM vehicles WHERE member_id = ? ORDER BY position ASC, id ASC',
+      [row.id],
+    );
 
     return {
       ...row,
@@ -187,43 +184,41 @@ class MemberService {
     };
   }
 
-  getMember(id) {
+  async getMember(id) {
     const numericId = Number(id);
     if (!Number.isInteger(numericId) || numericId <= 0) return null;
-    const row = this.db.prepare('SELECT * FROM members WHERE id = ?').get(numericId);
+    const row = await this.db.get('SELECT * FROM members WHERE id = ?', [numericId]);
     return this._hydrateMember(row);
   }
 
-  getMemberByToken(token) {
+  async getMemberByToken(token) {
     const value = String(token || '');
     if (value.length < 16 || value.length > 128) return null;
-    const row = this.db.prepare('SELECT * FROM members WHERE update_token = ?').get(value);
+    const row = await this.db.get('SELECT * FROM members WHERE update_token = ?', [value]);
     return this._hydrateMember(row);
   }
 
-  isFlatTaken(flatNo, excludeId = null) {
+  async isFlatTaken(flatNo, excludeId = null) {
     const normalized = normalizeFlatNo(flatNo);
     if (!normalized) return false;
     const row = excludeId
-      ? this.db
-          .prepare('SELECT id FROM members WHERE flat_no = ? COLLATE NOCASE AND id <> ?')
-          .get(normalized, Number(excludeId))
-      : this.db.prepare('SELECT id FROM members WHERE flat_no = ? COLLATE NOCASE').get(normalized);
+      ? await this.db.get('SELECT id FROM members WHERE flat_no = ? COLLATE NOCASE AND id <> ?', [
+          normalized,
+          Number(excludeId),
+        ])
+      : await this.db.get('SELECT id FROM members WHERE flat_no = ? COLLATE NOCASE', [normalized]);
     return Boolean(row);
   }
 
-  /**
-   * Match a household for self-service updates using the flat number and the
-   * registered mobile number (compared on the last 10 digits).
-   */
-  findForUpdate(flatNo, mobile) {
+  async findForUpdate(flatNo, mobile) {
     const normalizedFlat = normalizeFlatNo(flatNo);
     const normalizedMobile = normalizePhone(mobile);
     if (!normalizedFlat || normalizedMobile.length < 10) return null;
 
-    const row = this.db
-      .prepare('SELECT id, mobile, update_token FROM members WHERE flat_no = ? COLLATE NOCASE')
-      .get(normalizedFlat);
+    const row = await this.db.get(
+      'SELECT id, mobile, update_token FROM members WHERE flat_no = ? COLLATE NOCASE',
+      [normalizedFlat],
+    );
     if (!row) return null;
 
     const registered = normalizePhone(row.mobile);
@@ -232,49 +227,50 @@ class MemberService {
     return { id: Number(row.id), updateToken: row.update_token };
   }
 
-  _insertChildren(memberId, data) {
-    const insertFamily = this.db.prepare(`
-      INSERT INTO family_members (
-        member_id, name, relation, dob, blood_group, occupation, mobile, photo, position
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `);
-    const insertVehicle = this.db.prepare(`
-      INSERT INTO vehicles (member_id, type, model, number, position) VALUES (?, ?, ?, ?, ?)
-    `);
-
-    (data.family || []).forEach((relative, position) => {
-      insertFamily.run(
-        memberId,
-        relative.name,
-        relative.relation,
-        relative.dob || null,
-        relative.blood_group || null,
-        relative.occupation || null,
-        relative.mobile || null,
-        relative.photo || null,
-        position,
+  async _insertChildren(dbOrTx, memberId, data) {
+    const famList = data.family || [];
+    for (let position = 0; position < famList.length; position += 1) {
+      const relative = famList[position];
+      await dbOrTx.run(
+        `INSERT INTO family_members (
+          member_id, name, relation, dob, blood_group, occupation, mobile, photo, position
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          memberId,
+          relative.name,
+          relative.relation,
+          relative.dob || null,
+          relative.blood_group || null,
+          relative.occupation || null,
+          relative.mobile || null,
+          relative.photo || null,
+          position,
+        ],
       );
-    });
+    }
 
-    (data.vehicles || []).forEach((vehicle, position) => {
-      insertVehicle.run(memberId, vehicle.type, vehicle.model || null, vehicle.number, position);
-    });
+    const vehList = data.vehicles || [];
+    for (let position = 0; position < vehList.length; position += 1) {
+      const vehicle = vehList[position];
+      await dbOrTx.run(
+        `INSERT INTO vehicles (member_id, type, model, number, position) VALUES (?, ?, ?, ?, ?)`,
+        [memberId, vehicle.type, vehicle.model || null, vehicle.number, position],
+      );
+    }
   }
 
-  createMember(data, { token } = {}) {
+  async createMember(data, { token } = {}) {
     const now = new Date().toISOString();
     const updateToken = token || newToken();
 
     try {
-      return withTransaction(this.db, () => {
-        const result = this.db
-          .prepare(
-            `INSERT INTO members (
-              flat_no, carpet_area, self_occupied, photo, name, address, care_of, mobile, whatsapp,
-              email, occupation, dob, blood_group, update_token, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          )
-          .run(
+      return await withTransaction(this.db, async (tx) => {
+        const result = await tx.run(
+          `INSERT INTO members (
+            flat_no, carpet_area, self_occupied, photo, name, address, care_of, mobile, whatsapp,
+            email, occupation, dob, blood_group, update_token, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
             normalizeFlatNo(data.flat_no),
             data.carpet_area || null,
             data.self_occupied ? 1 : 0,
@@ -291,10 +287,11 @@ class MemberService {
             updateToken,
             now,
             now,
-          );
+          ],
+        );
 
-        const memberId = Number(result.lastInsertRowid);
-        this._insertChildren(memberId, data);
+        const memberId = result.lastInsertRowid;
+        await this._insertChildren(tx, memberId, data);
         return memberId;
       });
     } catch (error) {
@@ -303,21 +300,19 @@ class MemberService {
     }
   }
 
-  updateMember(id, data) {
+  async updateMember(id, data) {
     const numericId = Number(id);
     const now = new Date().toISOString();
 
     try {
-      return withTransaction(this.db, () => {
-        const result = this.db
-          .prepare(
-            `UPDATE members SET
-              flat_no = ?, carpet_area = ?, self_occupied = ?, photo = ?, name = ?, address = ?, care_of = ?,
-              mobile = ?, whatsapp = ?, email = ?, occupation = ?, dob = ?, blood_group = ?,
-              updated_at = ?
-            WHERE id = ?`,
-          )
-          .run(
+      return await withTransaction(this.db, async (tx) => {
+        const result = await tx.run(
+          `UPDATE members SET
+            flat_no = ?, carpet_area = ?, self_occupied = ?, photo = ?, name = ?, address = ?, care_of = ?,
+            mobile = ?, whatsapp = ?, email = ?, occupation = ?, dob = ?, blood_group = ?,
+            updated_at = ?
+          WHERE id = ?`,
+          [
             normalizeFlatNo(data.flat_no),
             data.carpet_area || null,
             data.self_occupied ? 1 : 0,
@@ -333,13 +328,14 @@ class MemberService {
             data.blood_group || null,
             now,
             numericId,
-          );
+          ],
+        );
 
         if (Number(result.changes) === 0) return false;
 
-        this.db.prepare('DELETE FROM family_members WHERE member_id = ?').run(numericId);
-        this.db.prepare('DELETE FROM vehicles WHERE member_id = ?').run(numericId);
-        this._insertChildren(numericId, data);
+        await tx.run('DELETE FROM family_members WHERE member_id = ?', [numericId]);
+        await tx.run('DELETE FROM vehicles WHERE member_id = ?', [numericId]);
+        await this._insertChildren(tx, numericId, data);
         return true;
       });
     } catch (error) {
@@ -351,7 +347,7 @@ class MemberService {
   /**
    * Parking and non-occupancy report for society admins.
    */
-  getParkingReport({ q = '', nonOccupancyOnly = false, hasVehiclesOnly = false } = {}) {
+  async getParkingReport({ q = '', nonOccupancyOnly = false, hasVehiclesOnly = false } = {}) {
     const conditions = [];
     const params = {};
 
@@ -388,24 +384,22 @@ class MemberService {
     }
 
     const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
-    const memberRows = this.db
-      .prepare(
-        `SELECT m.id, m.flat_no, m.name, m.self_occupied, m.mobile, m.updated_at
-         FROM members m
-         ${where}
-         ORDER BY m.flat_no COLLATE NOCASE ASC, m.id ASC`,
-      )
-      .all(params);
+    const memberRows = await this.db.all(
+      `SELECT m.id, m.flat_no, m.name, m.self_occupied, m.mobile, m.updated_at
+       FROM members m
+       ${where}
+       ORDER BY m.flat_no COLLATE NOCASE ASC, m.id ASC`,
+      params,
+    );
 
     const vehicleRows = memberRows.length
-      ? this.db
-          .prepare(
-            `SELECT id, member_id, type, model, number, position
-             FROM vehicles
-             WHERE member_id IN (${memberRows.map(() => '?').join(', ')})
-             ORDER BY type ASC, position ASC, id ASC`,
-          )
-          .all(...memberRows.map((row) => row.id))
+      ? await this.db.all(
+          `SELECT id, member_id, type, model, number, position
+           FROM vehicles
+           WHERE member_id IN (${memberRows.map(() => '?').join(', ')})
+           ORDER BY type ASC, position ASC, id ASC`,
+          memberRows.map((row) => row.id),
+        )
       : [];
 
     const vehiclesByMember = new Map();
@@ -466,10 +460,10 @@ class MemberService {
     };
   }
 
-  getVehicle(vehicleId) {
+  async getVehicle(vehicleId) {
     const id = Number(vehicleId);
     if (!Number.isInteger(id) || id <= 0) return null;
-    const row = this.db.prepare('SELECT * FROM vehicles WHERE id = ?').get(id);
+    const row = await this.db.get('SELECT * FROM vehicles WHERE id = ?', [id]);
     if (!row) return null;
     return {
       ...row,
@@ -478,10 +472,10 @@ class MemberService {
     };
   }
 
-  updateVehicle(vehicleId, { number, type, model } = {}) {
+  async updateVehicle(vehicleId, { number, type, model } = {}) {
     const id = Number(vehicleId);
     if (!Number.isInteger(id) || id <= 0) return null;
-    const existing = this.getVehicle(id);
+    const existing = await this.getVehicle(id);
     if (!existing) return null;
 
     const cleanNumber = String(number ?? existing.number).trim().toUpperCase();
@@ -490,22 +484,23 @@ class MemberService {
       model === undefined ? existing.model : String(model || '').trim() || null;
     const now = new Date().toISOString();
 
-    withTransaction(this.db, () => {
-      this.db
-        .prepare('UPDATE vehicles SET type = ?, model = ?, number = ? WHERE id = ?')
-        .run(cleanType, cleanModel, cleanNumber, id);
-      this.db
-        .prepare('UPDATE members SET updated_at = ? WHERE id = ?')
-        .run(now, existing.member_id);
+    await withTransaction(this.db, async (tx) => {
+      await tx.run('UPDATE vehicles SET type = ?, model = ?, number = ? WHERE id = ?', [
+        cleanType,
+        cleanModel,
+        cleanNumber,
+        id,
+      ]);
+      await tx.run('UPDATE members SET updated_at = ? WHERE id = ?', [now, existing.member_id]);
     });
 
     return this.getVehicle(id);
   }
 
-  addVehicle(memberId, { type, model = null, number } = {}) {
+  async addVehicle(memberId, { type, model = null, number } = {}) {
     const id = Number(memberId);
     if (!Number.isInteger(id) || id <= 0) return null;
-    const member = this.db.prepare('SELECT id FROM members WHERE id = ?').get(id);
+    const member = await this.db.get('SELECT id FROM members WHERE id = ?', [id]);
     if (!member) return null;
 
     const cleanType = String(type || '').trim().toUpperCase();
@@ -513,40 +508,38 @@ class MemberService {
     const cleanNumber = String(number || '').trim().toUpperCase();
     const now = new Date().toISOString();
 
-    return withTransaction(this.db, () => {
-      const row = this.db
-        .prepare('SELECT COALESCE(MAX(position), -1) AS max_pos FROM vehicles WHERE member_id = ?')
-        .get(id);
+    return withTransaction(this.db, async (tx) => {
+      const row = await tx.get(
+        'SELECT COALESCE(MAX(position), -1) AS max_pos FROM vehicles WHERE member_id = ?',
+        [id],
+      );
       const nextPos = Number(row.max_pos) + 1;
-      const result = this.db
-        .prepare(
-          'INSERT INTO vehicles (member_id, type, model, number, position) VALUES (?, ?, ?, ?, ?)',
-        )
-        .run(id, cleanType, cleanModel, cleanNumber, nextPos);
-      this.db.prepare('UPDATE members SET updated_at = ? WHERE id = ?').run(now, id);
-      return Number(result.lastInsertRowid);
+      const result = await tx.run(
+        'INSERT INTO vehicles (member_id, type, model, number, position) VALUES (?, ?, ?, ?, ?)',
+        [id, cleanType, cleanModel, cleanNumber, nextPos],
+      );
+      await tx.run('UPDATE members SET updated_at = ? WHERE id = ?', [now, id]);
+      return result.lastInsertRowid;
     });
   }
 
-  deleteVehicle(vehicleId) {
+  async deleteVehicle(vehicleId) {
     const id = Number(vehicleId);
     if (!Number.isInteger(id) || id <= 0) return false;
-    const existing = this.getVehicle(id);
+    const existing = await this.getVehicle(id);
     if (!existing) return false;
     const now = new Date().toISOString();
 
-    return withTransaction(this.db, () => {
-      const result = this.db.prepare('DELETE FROM vehicles WHERE id = ?').run(id);
+    return withTransaction(this.db, async (tx) => {
+      const result = await tx.run('DELETE FROM vehicles WHERE id = ?', [id]);
       if (Number(result.changes) === 0) return false;
-      this.db
-        .prepare('UPDATE members SET updated_at = ? WHERE id = ?')
-        .run(now, existing.member_id);
+      await tx.run('UPDATE members SET updated_at = ? WHERE id = ?', [now, existing.member_id]);
       return true;
     });
   }
 
-  deleteMember(id) {
-    const existing = this.getMember(id);
+  async deleteMember(id) {
+    const existing = await this.getMember(id);
     if (!existing) return null;
 
     const photos = [];
@@ -555,18 +548,16 @@ class MemberService {
       if (relative.photo) photos.push(relative.photo);
     });
 
-    this.db.prepare('DELETE FROM members WHERE id = ?').run(existing.id);
+    await this.db.run('DELETE FROM members WHERE id = ?', [existing.id]);
     return { member: existing, photos };
   }
 
-  listAllForExport() {
-    const memberRows = this.db
-      .prepare('SELECT * FROM members ORDER BY flat_no COLLATE NOCASE ASC, id ASC')
-      .all();
-    return memberRows.map((row) => this._hydrateMember(row));
+  async listAllForExport() {
+    const memberRows = await this.db.all('SELECT * FROM members ORDER BY flat_no COLLATE NOCASE ASC, id ASC');
+    return Promise.all(memberRows.map((row) => this._hydrateMember(row)));
   }
 
-  bulkImportMembers(csvText) {
+  async bulkImportMembers(csvText) {
     const rows = parseCsv(csvText);
     if (rows.length < 2) {
       return {
@@ -645,7 +636,7 @@ class MemberService {
         errors.push({ row: lineNo, flatNo, message: `Invalid 10-digit mobile number (${rawMobile || 'blank'}).` });
         continue;
       }
-      if (this.isFlatTaken(flatNo)) {
+      if (await this.isFlatTaken(flatNo)) {
         skipped += 1;
         errors.push({ row: lineNo, flatNo, message: `Flat ${flatNo} already exists.` });
         continue;
@@ -702,7 +693,7 @@ class MemberService {
       }
 
       try {
-        this.createMember({
+        await this.createMember({
           flat_no: flatNo,
           self_occupied: selfOccupied,
           photo: null,

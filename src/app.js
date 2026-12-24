@@ -98,20 +98,20 @@ function clearSessionCookie(res, config) {
   res.setHeader('Set-Cookie', parts.join('; '));
 }
 
-function createApp(overrides = {}) {
+async function createApp(overrides = {}) {
   const config = getConfig(overrides);
-  const db = initDatabase(config);
+  const db = await initDatabase(config);
   const service = new MemberService(db);
   const documents = new DocumentService(db, { documentDir: config.documentDir });
   const auth = new AuthService(db, { sessionTtlMs: config.auth.sessionTtlMs });
   const activity = new ActivityService(db);
   const app = express();
 
-  auth.seedDefaultUsers(config.auth);
+  await auth.seedDefaultUsers(config.auth);
 
   if (config.seedDemo) {
     try {
-      documents.seedIfEmpty();
+      await documents.seedIfEmpty();
     } catch (error) {
       console.error('Could not seed sample documents:', error.message);
     }
@@ -169,10 +169,10 @@ function createApp(overrides = {}) {
     res.locals.isResident = Boolean(req.user && req.user.role === 'resident');
   }
 
-  app.use((req, res, next) => {
+  app.use(async (req, res, next) => {
     const cookies = parseCookies(req.headers.cookie || '');
     req.sessionToken = cookies[config.auth.cookieName] || null;
-    req.user = req.sessionToken ? auth.getSessionUser(req.sessionToken) : null;
+    req.user = req.sessionToken ? await auth.getSessionUser(req.sessionToken) : null;
     attachLocals(req, res);
     next();
   });
@@ -284,13 +284,13 @@ function createApp(overrides = {}) {
     });
   });
 
-  app.post('/login', (req, res) => {
+  app.post('/login', async (req, res) => {
     const username = oneLine(req.body?.username || '');
     const password = String(req.body?.password || '');
     const rawNext = req.body?.next || '';
     const nextUrl = isSafeRedirectPath(rawNext) ? String(rawNext) : '';
 
-    const user = auth.authenticate(username, password);
+    const user = await auth.authenticate(username, password);
     if (!user) {
       return res.status(401).render('login', {
         pageTitle: 'Sign in',
@@ -308,10 +308,10 @@ function createApp(overrides = {}) {
       });
     }
 
-    if (req.sessionToken) auth.destroySession(req.sessionToken);
-    const { token } = auth.createSession(user.id);
+    if (req.sessionToken) await auth.destroySession(req.sessionToken);
+    const { token } = await auth.createSession(user.id);
     setSessionCookie(res, config, token);
-    activity.log({
+    await activity.log({
       user,
       action: 'LOGIN',
       flatNo: user.flatNo,
@@ -324,9 +324,9 @@ function createApp(overrides = {}) {
     return res.redirect(303, dest);
   });
 
-  app.post('/logout', (req, res) => {
+  app.post('/logout', async (req, res) => {
     if (req.user) {
-      activity.log({
+      await activity.log({
         user: req.user,
         action: 'LOGOUT',
         flatNo: req.user.flatNo,
@@ -335,14 +335,14 @@ function createApp(overrides = {}) {
         details: 'Signed out',
       });
     }
-    if (req.sessionToken) auth.destroySession(req.sessionToken);
+    if (req.sessionToken) await auth.destroySession(req.sessionToken);
     clearSessionCookie(res, config);
     return res.redirect(303, '/');
   });
 
-  app.get('/', (req, res) => {
-    const stats = service.getStats();
-    const allDocuments = req.user ? documents.listPublished() : [];
+  app.get('/', async (req, res) => {
+    const stats = await service.getStats();
+    const allDocuments = req.user ? await documents.listPublished() : [];
     res.render('home', {
       pageTitle: 'A closer-knit community, beautifully organised',
       metaDescription: `The digital home of ${config.society.name} — society documents, office details and household updates in Sector 20, Airoli.`,
@@ -357,19 +357,19 @@ function createApp(overrides = {}) {
   // ---------------------------------------------------------------------------
   // Society documents (login required; read-only, published from backend)
   // ---------------------------------------------------------------------------
-  app.get('/documents', requireAuth, (req, res) => {
+  app.get('/documents', requireAuth, async (req, res) => {
     res.render('documents/index', {
       pageTitle: 'Society Documents',
       metaDescription: `View and download official documents published by ${config.society.name}, Sector 20, Airoli.`,
       activeNav: 'documents',
       bodyClass: 'page-documents',
-      documents: documents.listPublished(),
+      documents: await documents.listPublished(),
     });
   });
 
-  function serveDocument(req, res, next, disposition) {
+  async function serveDocument(req, res, next, disposition) {
     if (!/^\d+$/.test(req.params.id)) return next();
-    const doc = documents.getPublished(req.params.id);
+    const doc = await documents.getPublished(req.params.id);
     if (!doc) return next();
 
     const filePath = documents.filePath(doc);
@@ -420,30 +420,30 @@ function createApp(overrides = {}) {
     limits: { fileSize: 25 * 1024 * 1024, files: 1 },
   }).single('documentFile');
 
-  function renderConfigPage(res, { notice = null, errorMessage = null, status = 200 } = {}) {
+  async function renderConfigPage(res, { notice = null, errorMessage = null, status = 200 } = {}) {
     return res.status(status).render('admin/config', {
       pageTitle: 'Settings · Config',
       metaDescription: `Manage document categories and uploads for ${config.society.name}.`,
       activeNav: 'config',
       bodyClass: 'page-documents',
-      categories: documents.listCategories(),
-      documents: documents.listAll(),
+      categories: await documents.listCategories(),
+      documents: await documents.listAll(),
       notice,
       errorMessage,
     });
   }
 
-  app.get('/admin/settings/config', requireAdmin, (req, res) => {
-    renderConfigPage(res, {
+  app.get('/admin/settings/config', requireAdmin, async (req, res) => {
+    await renderConfigPage(res, {
       notice: req.query.notice ? oneLine(req.query.notice).slice(0, 140) : null,
       errorMessage: req.query.error ? oneLine(req.query.error).slice(0, 180) : null,
     });
   });
 
-  app.post('/admin/settings/config/categories', requireAdmin, (req, res) => {
+  app.post('/admin/settings/config/categories', requireAdmin, async (req, res) => {
     try {
-      const name = documents.addCategory(req.body?.name);
-      activity.log({
+      const name = await documents.addCategory(req.body?.name);
+      await activity.log({
         user: req.user,
         action: 'DOCUMENT_CATEGORY_ADD',
         targetType: 'document_category',
@@ -457,7 +457,7 @@ function createApp(overrides = {}) {
   });
 
   app.post('/admin/settings/config/documents', requireAdmin, (req, res) => {
-    parseDocUpload(req, res, (uploadErr) => {
+    parseDocUpload(req, res, async (uploadErr) => {
       if (uploadErr) {
         return renderConfigPage(res, { errorMessage: uploadErr.message || 'Could not upload file.', status: 422 });
       }
@@ -465,14 +465,14 @@ function createApp(overrides = {}) {
         return renderConfigPage(res, { errorMessage: 'Please select a file to upload.', status: 422 });
       }
       try {
-        const doc = documents.publishDocument({
+        const doc = await documents.publishDocument({
           title: req.body?.title,
           category: req.body?.category,
           description: req.body?.description,
           buffer: req.file.buffer,
           originalName: req.file.originalname,
         });
-        activity.log({
+        await activity.log({
           user: req.user,
           action: 'DOCUMENT_UPLOAD',
           targetType: 'document',
@@ -486,10 +486,10 @@ function createApp(overrides = {}) {
     });
   });
 
-  app.post('/admin/settings/config/documents/:id/delete', requireAdmin, (req, res) => {
-    const removed = documents.removeDocument(req.params.id);
+  app.post('/admin/settings/config/documents/:id/delete', requireAdmin, async (req, res) => {
+    const removed = await documents.removeDocument(req.params.id);
     if (removed) {
-      activity.log({
+      await activity.log({
         user: req.user,
         action: 'DOCUMENT_DELETE',
         targetType: 'document',
@@ -504,8 +504,8 @@ function createApp(overrides = {}) {
   // ---------------------------------------------------------------------------
   // Resident: Raise a Complaint / Suggestion
   // ---------------------------------------------------------------------------
-  function defaultComplaintForm(user) {
-    const own = user?.memberId ? service.getMember(user.memberId) : null;
+  async function defaultComplaintForm(user) {
+    const own = user?.memberId ? await service.getMember(user.memberId) : null;
     return {
       type: 'Complaint',
       category: 'Maintenance',
@@ -518,19 +518,19 @@ function createApp(overrides = {}) {
     };
   }
 
-  app.get('/complaints', requireAuth, (req, res) => {
+  app.get('/complaints', requireAuth, async (req, res) => {
     res.render('complaints', {
       pageTitle: 'Complaints & Suggestions',
       metaDescription: `Raise a complaint or suggestion for ${config.society.name}.`,
       activeNav: 'complaints',
       bodyClass: 'page-update',
-      form: defaultComplaintForm(req.user),
+      form: await defaultComplaintForm(req.user),
       submitted: null,
       errorMessage: null,
     });
   });
 
-  app.post('/complaints', requireAuth, (req, res) => {
+  app.post('/complaints', requireAuth, async (req, res) => {
     const type = req.body?.type === 'Suggestion' ? 'Suggestion' : 'Complaint';
     const category = oneLine(req.body?.category || 'Other').slice(0, 60) || 'Other';
     const flatNo = oneLine(req.body?.flatNo || '').slice(0, 20) || null;
@@ -554,15 +554,14 @@ function createApp(overrides = {}) {
     }
 
     const now = new Date().toISOString();
-    const result = db
-      .prepare(
-        `INSERT INTO complaints (user_id, flat_no, name, email, mobile, type, category, subject, details, status, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Submitted', ?)`,
-      )
-      .run(req.user.id, flatNo, name, email, mobile, type, category, subject, details, now);
+    const result = await db.run(
+      `INSERT INTO complaints (user_id, flat_no, name, email, mobile, type, category, subject, details, status, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Submitted', ?)`,
+      [req.user.id, flatNo, name, email, mobile, type, category, subject, details, now],
+    );
 
-    const id = Number(result.lastInsertRowid);
-    activity.log({
+    const id = result.lastInsertRowid;
+    await activity.log({
       user: req.user,
       action: 'COMPLAINT_SUBMIT',
       flatNo,
@@ -577,7 +576,7 @@ function createApp(overrides = {}) {
       metaDescription: `Raise a complaint or suggestion for ${config.society.name}.`,
       activeNav: 'complaints',
       bodyClass: 'page-update',
-      form: defaultComplaintForm(req.user),
+      form: await defaultComplaintForm(req.user),
       submitted: { id, type },
       errorMessage: null,
     });
@@ -595,11 +594,11 @@ function createApp(overrides = {}) {
     return `/admin/parking${buildQuery(params)}`;
   }
 
-  app.get('/admin/parking', requireAdmin, (req, res) => {
+  app.get('/admin/parking', requireAdmin, async (req, res) => {
     const q = String(req.query.q || '').trim().slice(0, 80);
     const nonOccupancyOnly = req.query.nonOccupancy === '1';
     const hasVehiclesOnly = req.query.hasVehicles === '1';
-    const report = service.getParkingReport({ q, nonOccupancyOnly, hasVehiclesOnly });
+    const report = await service.getParkingReport({ q, nonOccupancyOnly, hasVehiclesOnly });
 
     const noticeMap = {
       updated: 'Vehicle details updated in the society register.',
@@ -626,14 +625,14 @@ function createApp(overrides = {}) {
     });
   });
 
-  app.get('/admin/parking/export', requireAdmin, (req, res) => {
+  app.get('/admin/parking/export', requireAdmin, async (req, res) => {
     const q = String(req.query.q || '').trim().slice(0, 80);
     const nonOccupancyOnly = req.query.nonOccupancy === '1';
     const hasVehiclesOnly = req.query.hasVehicles === '1';
-    const report = service.getParkingReport({ q, nonOccupancyOnly, hasVehiclesOnly });
+    const report = await service.getParkingReport({ q, nonOccupancyOnly, hasVehiclesOnly });
     const pdfBuffer = buildParkingPdf(report.rows, report.summary);
 
-    activity.log({
+    await activity.log({
       user: req.user,
       action: 'PARKING_EXPORT',
       targetType: 'report',
@@ -651,10 +650,10 @@ function createApp(overrides = {}) {
     res.send(pdfBuffer);
   });
 
-  app.post('/admin/parking/members/:memberId/vehicles/save', requireAdmin, (req, res, next) => {
+  app.post('/admin/parking/members/:memberId/vehicles/save', requireAdmin, async (req, res, next) => {
     if (!/^\d+$/.test(req.params.memberId)) return next();
     const memberId = Number(req.params.memberId);
-    const owner = service.getMember(memberId);
+    const owner = await service.getMember(memberId);
     if (!owner) return res.status(404).json({ ok: false, error: 'Flat not found.' });
 
     const rawTypes = req.body?.['type[]'] ?? req.body?.type ?? [];
@@ -678,19 +677,23 @@ function createApp(overrides = {}) {
     }
 
     const now = new Date().toISOString();
-    db.exec('BEGIN IMMEDIATE');
-    try {
-      db.prepare('DELETE FROM vehicles WHERE member_id = ?').run(memberId);
-      const insert = db.prepare('INSERT INTO vehicles (member_id, type, model, number, position) VALUES (?, ?, ?, ?, ?)');
-      vehicles.forEach((v, idx) => insert.run(memberId, v.type, v.model, v.number, idx));
-      db.prepare('UPDATE members SET updated_at = ? WHERE id = ?').run(now, memberId);
-      db.exec('COMMIT');
-    } catch (err) {
-      try { db.exec('ROLLBACK'); } catch {}
-      throw err;
-    }
+    const { withTransaction } = require('./db');
+    await withTransaction(db, async (tx) => {
+      await tx.run('DELETE FROM vehicles WHERE member_id = ?', [memberId]);
+      for (let idx = 0; idx < vehicles.length; idx += 1) {
+        const v = vehicles[idx];
+        await tx.run('INSERT INTO vehicles (member_id, type, model, number, position) VALUES (?, ?, ?, ?, ?)', [
+          memberId,
+          v.type,
+          v.model,
+          v.number,
+          idx,
+        ]);
+      }
+      await tx.run('UPDATE members SET updated_at = ? WHERE id = ?', [now, memberId]);
+    });
 
-    activity.log({
+    await activity.log({
       user: req.user,
       action: 'VEHICLE_UPDATE',
       flatNo: owner.flat_no,
@@ -708,7 +711,7 @@ function createApp(overrides = {}) {
     return res.redirect(303, parkingRedirectUrl(req.body, { notice: 'updated' }));
   });
 
-  app.post('/admin/parking/vehicles/:vehicleId', requireAdmin, (req, res, next) => {
+  app.post('/admin/parking/vehicles/:vehicleId', requireAdmin, async (req, res, next) => {
     if (!/^\d+$/.test(req.params.vehicleId)) return next();
     const vehicleId = Number(req.params.vehicleId);
     const number = oneLine(req.body?.number || '').toUpperCase();
@@ -736,15 +739,15 @@ function createApp(overrides = {}) {
       );
     }
 
-    const updated = service.updateVehicle(vehicleId, {
+    const updated = await service.updateVehicle(vehicleId, {
       number,
       type: type || undefined,
       model: model || null,
     });
     if (!updated) return next();
 
-    const owner = service.getMember(updated.member_id);
-    activity.log({
+    const owner = await service.getMember(updated.member_id);
+    await activity.log({
       user: req.user,
       action: 'VEHICLE_UPDATE',
       flatNo: owner?.flat_no || null,
@@ -756,7 +759,7 @@ function createApp(overrides = {}) {
     return res.redirect(303, parkingRedirectUrl(req.body, { notice: 'updated' }));
   });
 
-  app.post('/admin/parking/members/:memberId/vehicles', requireAdmin, (req, res, next) => {
+  app.post('/admin/parking/members/:memberId/vehicles', requireAdmin, async (req, res, next) => {
     if (!/^\d+$/.test(req.params.memberId)) return next();
     const memberId = Number(req.params.memberId);
     const number = oneLine(req.body?.number || '').toUpperCase();
@@ -784,11 +787,11 @@ function createApp(overrides = {}) {
       );
     }
 
-    const createdId = service.addVehicle(memberId, { type, model: model || null, number });
+    const createdId = await service.addVehicle(memberId, { type, model: model || null, number });
     if (!createdId) return next();
 
-    const owner = service.getMember(memberId);
-    activity.log({
+    const owner = await service.getMember(memberId);
+    await activity.log({
       user: req.user,
       action: 'VEHICLE_ADD',
       flatNo: owner?.flat_no || null,
@@ -800,16 +803,16 @@ function createApp(overrides = {}) {
     return res.redirect(303, parkingRedirectUrl(req.body, { notice: 'added' }));
   });
 
-  app.post('/admin/parking/vehicles/:vehicleId/delete', requireAdmin, (req, res, next) => {
+  app.post('/admin/parking/vehicles/:vehicleId/delete', requireAdmin, async (req, res, next) => {
     if (!/^\d+$/.test(req.params.vehicleId)) return next();
     const vehicleId = Number(req.params.vehicleId);
-    const existingVehicle = service.getVehicle(vehicleId);
+    const existingVehicle = await service.getVehicle(vehicleId);
     if (!existingVehicle) return next();
-    const owner = service.getMember(existingVehicle.member_id);
-    const deleted = service.deleteVehicle(vehicleId);
+    const owner = await service.getMember(existingVehicle.member_id);
+    const deleted = await service.deleteVehicle(vehicleId);
     if (!deleted) return next();
 
-    activity.log({
+    await activity.log({
       user: req.user,
       action: 'VEHICLE_DELETE',
       flatNo: owner?.flat_no || null,
@@ -824,11 +827,11 @@ function createApp(overrides = {}) {
   // ---------------------------------------------------------------------------
   // Admin: Import / Export members (inline on /members)
   // ---------------------------------------------------------------------------
-  app.get('/admin/members/export', requireAdmin, (req, res) => {
-    const members = service.listAllForExport();
+  app.get('/admin/members/export', requireAdmin, async (req, res) => {
+    const members = await service.listAllForExport();
     const csv = `\uFEFF${buildMembersCsv(members)}`;
 
-    activity.log({
+    await activity.log({
       user: req.user,
       action: 'MEMBERS_EXPORT',
       targetType: 'members',
@@ -857,7 +860,7 @@ function createApp(overrides = {}) {
     res.send(csv);
   });
 
-  app.post('/admin/members/import', requireAdmin, parseCsvUpload, (req, res) => {
+  app.post('/admin/members/import', requireAdmin, parseCsvUpload, async (req, res) => {
     if (req.csvUploadError) {
       return res.redirect(303, `/members?importError=${encodeURIComponent(req.csvUploadError)}`);
     }
@@ -867,9 +870,9 @@ function createApp(overrides = {}) {
     }
 
     const csvText = req.file.buffer.toString('utf8');
-    const importResult = service.bulkImportMembers(csvText);
+    const importResult = await service.bulkImportMembers(csvText);
 
-    activity.log({
+    await activity.log({
       user: req.user,
       action: 'MEMBERS_IMPORT',
       targetType: 'members',
@@ -883,13 +886,13 @@ function createApp(overrides = {}) {
   // ---------------------------------------------------------------------------
   // Admin: Compact Activity Log
   // ---------------------------------------------------------------------------
-  app.get('/admin/activity', requireAdmin, (req, res) => {
+  app.get('/admin/activity', requireAdmin, async (req, res) => {
     const q = String(req.query.q || '').trim().slice(0, 80);
     const action = String(req.query.action || '').trim().toUpperCase();
     const requestedPage = Number.parseInt(req.query.page, 10);
     const page = Number.isFinite(requestedPage) && requestedPage > 0 ? requestedPage : 1;
 
-    const result = activity.listLogs({ q, action, page, pageSize: 25 });
+    const result = await activity.listLogs({ q, action, page, pageSize: 25 });
     const pageHref = (number) =>
       `/admin/activity${buildQuery({
         q: result.filters.q || null,
@@ -920,7 +923,7 @@ function createApp(overrides = {}) {
   // ---------------------------------------------------------------------------
   // Member directory (requires login)
   // ---------------------------------------------------------------------------
-  app.get('/members', requireAuth, (req, res) => {
+  app.get('/members', requireAuth, async (req, res) => {
     const rawWing = String(req.query.wing || '').trim().toUpperCase();
     const filters = {
       q: String(req.query.q || '').trim().slice(0, 80),
@@ -931,7 +934,7 @@ function createApp(overrides = {}) {
     const view = req.query.view === 'list' ? 'list' : 'grid';
     const page = 1;
 
-    const result = service.listMembers({
+    const result = await service.listMembers({
       ...filters,
       page,
       pageSize: 10000,
@@ -1091,13 +1094,13 @@ function createApp(overrides = {}) {
     });
   });
 
-  app.post('/members', requireAdmin, parseMultipart, (req, res, next) => {
+  app.post('/members', requireAdmin, parseMultipart, async (req, res, next) => {
     const uploads = parseUploads(req);
     const form = parseFormBody(req.body || {}, null);
     const hadUploads = Boolean(uploads.photo || uploads.familyPhotos.size > 0);
     const { errors, data } = validateMemberForm(form, uploads, null);
 
-    if (!errors.flatNo && data.flat_no && service.isFlatTaken(data.flat_no)) {
+    if (!errors.flatNo && data.flat_no && (await service.isFlatTaken(data.flat_no))) {
       errors.flatNo = `Flat ${data.flat_no} is already registered. Open that household from the directory to update it instead.`;
     }
 
@@ -1114,9 +1117,9 @@ function createApp(overrides = {}) {
 
     try {
       const { data: finalData, obsolete } = finalizePhotos(data, saved, null);
-      const id = service.createMember(finalData);
+      const id = await service.createMember(finalData);
       obsolete.forEach((filename) => removeStoredFile(config.uploadDir, filename));
-      activity.log({
+      await activity.log({
         user: req.user,
         action: 'MEMBER_CREATE',
         flatNo: finalData.flat_no,
@@ -1138,9 +1141,9 @@ function createApp(overrides = {}) {
   // ---------------------------------------------------------------------------
   // View a household
   // ---------------------------------------------------------------------------
-  app.get('/members/:id', requireAuth, (req, res, next) => {
+  app.get('/members/:id', requireAuth, async (req, res, next) => {
     if (!/^\d+$/.test(req.params.id)) return next();
-    const member = service.getMember(req.params.id);
+    const member = await service.getMember(req.params.id);
     if (!member) return next();
 
     // The page includes the household's private update link, so keep it out of
@@ -1165,9 +1168,9 @@ function createApp(overrides = {}) {
   // ---------------------------------------------------------------------------
   // Edit a household
   // ---------------------------------------------------------------------------
-  app.get('/members/:id/edit', requireAdmin, (req, res, next) => {
+  app.get('/members/:id/edit', requireAdmin, async (req, res, next) => {
     if (!/^\d+$/.test(req.params.id)) return next();
-    const existing = service.getMember(req.params.id);
+    const existing = await service.getMember(req.params.id);
     if (!existing) return next();
 
     res.setHeader('Cache-Control', 'no-store');
@@ -1180,9 +1183,9 @@ function createApp(overrides = {}) {
     });
   });
 
-  app.post('/members/:id', requireAdmin, parseMultipart, (req, res, next) => {
+  app.post('/members/:id', requireAdmin, parseMultipart, async (req, res, next) => {
     if (!/^\d+$/.test(req.params.id)) return next();
-    const existing = service.getMember(req.params.id);
+    const existing = await service.getMember(req.params.id);
     if (!existing) return next();
 
     const uploads = parseUploads(req);
@@ -1190,7 +1193,7 @@ function createApp(overrides = {}) {
     const hadUploads = Boolean(uploads.photo || uploads.familyPhotos.size > 0);
     const { errors, data } = validateMemberForm(form, uploads, existing);
 
-    if (!errors.flatNo && data.flat_no && service.isFlatTaken(data.flat_no, existing.id)) {
+    if (!errors.flatNo && data.flat_no && (await service.isFlatTaken(data.flat_no, existing.id))) {
       errors.flatNo = `Flat ${data.flat_no} already has a membership record. Use a different flat number.`;
     }
 
@@ -1207,13 +1210,13 @@ function createApp(overrides = {}) {
 
     try {
       const { data: finalData, obsolete } = finalizePhotos(data, saved, existing);
-      const updated = service.updateMember(existing.id, finalData);
+      const updated = await service.updateMember(existing.id, finalData);
       if (!updated) {
         saved.created.forEach((filename) => removeStoredFile(config.uploadDir, filename));
         return next();
       }
       obsolete.forEach((filename) => removeStoredFile(config.uploadDir, filename));
-      activity.log({
+      await activity.log({
         user: req.user,
         action: 'MEMBER_UPDATE',
         flatNo: finalData.flat_no,
@@ -1232,7 +1235,7 @@ function createApp(overrides = {}) {
     }
   });
 
-  app.post('/members/bulk-delete', requireAdmin, (req, res) => {
+  app.post('/members/bulk-delete', requireAdmin, async (req, res) => {
     const rawIds = req.body && req.body.memberIds;
     const list = Array.isArray(rawIds) ? rawIds : rawIds ? [rawIds] : [];
     const ids = [...new Set(list.filter((id) => /^\d+$/.test(String(id))).map((id) => Number(id)))];
@@ -1244,16 +1247,16 @@ function createApp(overrides = {}) {
     let deletedCount = 0;
     const deletedFlats = [];
 
-    ids.forEach((id) => {
-      const removed = service.deleteMember(id);
-      if (!removed) return;
+    for (const id of ids) {
+      const removed = await service.deleteMember(id);
+      if (!removed) continue;
       removed.photos.forEach((filename) => removeStoredFile(config.uploadDir, filename));
       deletedCount += 1;
       deletedFlats.push(removed.member.flat_no);
-    });
+    }
 
     if (deletedCount > 0) {
-      activity.log({
+      await activity.log({
         user: req.user,
         action: 'MEMBER_BULK_DELETE',
         targetType: 'members',
@@ -1265,14 +1268,14 @@ function createApp(overrides = {}) {
     return res.redirect(303, `/members?deleted=${deletedCount}`);
   });
 
-  app.post('/members/:id/delete', requireAdmin, (req, res, next) => {
+  app.post('/members/:id/delete', requireAdmin, async (req, res, next) => {
     if (!/^\d+$/.test(req.params.id)) return next();
-    const removed = service.deleteMember(req.params.id);
+    const removed = await service.deleteMember(req.params.id);
     if (!removed) return next();
 
     removed.photos.forEach((filename) => removeStoredFile(config.uploadDir, filename));
 
-    activity.log({
+    await activity.log({
       user: req.user,
       action: 'MEMBER_DELETE',
       targetType: 'member',
@@ -1287,9 +1290,9 @@ function createApp(overrides = {}) {
   // ---------------------------------------------------------------------------
   // Self-service update flow (scoped to own flat for residents)
   // ---------------------------------------------------------------------------
-  app.get('/update', requireAuth, (req, res) => {
+  app.get('/update', requireAuth, async (req, res) => {
     if (req.user.role === 'resident' && req.user.memberId) {
-      const ownMember = service.getMember(req.user.memberId);
+      const ownMember = await service.getMember(req.user.memberId);
       if (ownMember) {
         return res.redirect(303, `/update/${ownMember.update_token}`);
       }
@@ -1297,12 +1300,12 @@ function createApp(overrides = {}) {
     return res.redirect(303, '/members');
   });
 
-  app.post('/update/lookup', requireAuth, (req, res) => {
+  app.post('/update/lookup', requireAuth, async (req, res) => {
     const lookup = {
       flatNo: oneLine(req.body?.flatNo || ''),
       mobile: oneLine(req.body?.mobile || ''),
     };
-    const match = service.findForUpdate(lookup.flatNo, lookup.mobile);
+    const match = await service.findForUpdate(lookup.flatNo, lookup.mobile);
     if (match) {
       if (req.user.role === 'resident' && req.user.memberId && match.id !== req.user.memberId) {
         return renderForbidden(
@@ -1325,8 +1328,8 @@ function createApp(overrides = {}) {
     });
   });
 
-  app.get('/update/:token', requireAuth, (req, res, next) => {
-    const existing = service.getMemberByToken(req.params.token);
+  app.get('/update/:token', requireAuth, async (req, res, next) => {
+    const existing = await service.getMemberByToken(req.params.token);
     if (!existing) return next();
 
     if (!canEditMember(req.user, existing)) {
@@ -1344,8 +1347,8 @@ function createApp(overrides = {}) {
     });
   });
 
-  app.post('/update/:token', requireAuth, parseMultipart, (req, res, next) => {
-    const existing = service.getMemberByToken(req.params.token);
+  app.post('/update/:token', requireAuth, parseMultipart, async (req, res, next) => {
+    const existing = await service.getMemberByToken(req.params.token);
     if (!existing) return next();
 
     if (!canEditMember(req.user, existing)) {
@@ -1364,7 +1367,7 @@ function createApp(overrides = {}) {
     const hadUploads = Boolean(uploads.photo || uploads.familyPhotos.size > 0);
     const { errors, data } = validateMemberForm(form, uploads, existing);
 
-    if (!errors.flatNo && data.flat_no && service.isFlatTaken(data.flat_no, existing.id)) {
+    if (!errors.flatNo && data.flat_no && (await service.isFlatTaken(data.flat_no, existing.id))) {
       errors.flatNo = `Flat ${data.flat_no} already has a membership record. Check the flat number or contact the society office.`;
     }
 
@@ -1381,13 +1384,13 @@ function createApp(overrides = {}) {
 
     try {
       const { data: finalData, obsolete } = finalizePhotos(data, saved, existing);
-      const updated = service.updateMember(existing.id, finalData);
+      const updated = await service.updateMember(existing.id, finalData);
       if (!updated) {
         saved.created.forEach((filename) => removeStoredFile(config.uploadDir, filename));
         return next();
       }
       obsolete.forEach((filename) => removeStoredFile(config.uploadDir, filename));
-      activity.log({
+      await activity.log({
         user: req.user,
         action: 'MEMBER_UPDATE',
         flatNo: finalData.flat_no,
