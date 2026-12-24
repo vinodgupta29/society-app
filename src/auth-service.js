@@ -118,7 +118,7 @@ class AuthService {
       residentMemberId,
       now,
       now,
-    );
+    ]);
     return 2;
   }
 
