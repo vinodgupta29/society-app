@@ -9,6 +9,7 @@ const {
   MemberService,
   DuplicateFlatError,
   buildParkingCsv,
+  buildParkingPdf,
   buildMembersCsv,
   buildMembersImportTemplateCsv,
 } = require('./member-service');
@@ -263,7 +264,7 @@ function createApp(overrides = {}) {
     const nextUrl = isSafeRedirectPath(rawNext) ? String(rawNext) : '';
 
     if (req.user) {
-      const dest = nextUrl || (req.user.role === 'admin' ? '/admin/parking' : '/members');
+      const dest = nextUrl || '/';
       return res.redirect(303, dest);
     }
 
@@ -319,7 +320,7 @@ function createApp(overrides = {}) {
       details: `Signed in as ${user.role}`,
     });
 
-    const dest = nextUrl || (user.role === 'admin' ? '/admin/parking' : '/members');
+    const dest = nextUrl || '/';
     return res.redirect(303, dest);
   });
 
@@ -630,24 +631,24 @@ function createApp(overrides = {}) {
     const nonOccupancyOnly = req.query.nonOccupancy === '1';
     const hasVehiclesOnly = req.query.hasVehicles === '1';
     const report = service.getParkingReport({ q, nonOccupancyOnly, hasVehiclesOnly });
-    const csv = `\uFEFF${buildParkingCsv(report.rows)}`;
+    const pdfBuffer = buildParkingPdf(report.rows, report.summary);
 
     activity.log({
       user: req.user,
       action: 'PARKING_EXPORT',
       targetType: 'report',
-      targetLabel: 'Parking & non-occupancy CSV',
+      targetLabel: 'Parking & non-occupancy PDF',
       details: `${report.rows.length} flats exported`,
     });
 
-    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader(
       'Content-Disposition',
-      contentDisposition('attachment', 'yamuna-krupa-parking-report.csv'),
+      contentDisposition('attachment', 'yamuna-krupa-parking-report.pdf'),
     );
     res.setHeader('Cache-Control', 'no-store');
-    res.send(csv);
+    res.send(pdfBuffer);
   });
 
   app.post('/admin/parking/members/:memberId/vehicles/save', requireAdmin, (req, res, next) => {

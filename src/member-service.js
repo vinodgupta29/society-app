@@ -907,10 +907,116 @@ function buildMembersImportTemplateCsv() {
   return `${[header, sample1].map((line) => line.map(csvCell).join(',')).join('\r\n')}\r\n`;
 }
 
+function pdfEsc(value) {
+  return String(value ?? '')
+    .replace(/[^\x20-\x7e]/g, '?')
+    .replace(/\\/g, '\\\\')
+    .replace(/\(/g, '\\(')
+    .replace(/\)/g, '\\)');
+}
+
+function buildParkingPdf(rows = [], summary = {}) {
+  const pageW = 595;
+  const pageH = 842;
+  const margin = 36;
+  const rowH = 18;
+  const headerY = pageH - 46;
+  const cols = [
+    { label: 'Flat', x: margin + 4, w: 52 },
+    { label: 'Owner', x: margin + 58, w: 128 },
+    { label: '2W', x: margin + 188, w: 26 },
+    { label: '4W', x: margin + 216, w: 26 },
+    { label: 'Non-Occ', x: margin + 244, w: 48 },
+    { label: 'Vehicles', x: margin + 294, w: 228 },
+  ];
+
+  const pages = [];
+  let cmds = [];
+  let y = headerY;
+
+  const startPage = (isFirst) => {
+    cmds = [];
+    y = headerY;
+    cmds.push('BT', '/F2 13 Tf', `${margin} ${y} Td`, `(Yamuna Krupa CHS - Parking & Non-Occupancy Report) Tj`, 'ET');
+    y -= 16;
+    if (isFirst) {
+      const sumText = `Flats: ${summary.totalFlats ?? rows.length}  |  2W: ${summary.total2W ?? 0}  |  4W: ${summary.total4W ?? 0}  |  Non-occupancy: ${summary.nonOccupancyCount ?? 0}`;
+      cmds.push('BT', '/F1 9 Tf', `${margin} ${y} Td`, `(${pdfEsc(sumText)}) Tj`, 'ET');
+      y -= 18;
+    }
+    // Table header background
+    cmds.push('0.92 0.94 0.92 rg', `${margin} ${y - 4} ${pageW - margin * 2} 16 re f`, '0 0 0 rg');
+    cols.forEach((c) => {
+      cmds.push('BT', '/F2 8.5 Tf', `${c.x} ${y} Td`, `(${pdfEsc(c.label)}) Tj`, 'ET');
+    });
+    y -= rowH;
+  };
+
+  startPage(true);
+
+  rows.forEach((row, idx) => {
+    if (y < margin + 24) {
+      pages.push(cmds.join('\n'));
+      startPage(false);
+    }
+    if (idx % 2 === 1) {
+      cmds.push('0.97 0.97 0.96 rg', `${margin} ${y - 4} ${pageW - margin * 2} ${rowH} re f`, '0 0 0 rg');
+    }
+    const vehText = (row.vehicles || []).map((v) => `${v.type}:${v.number}`).join(', ') || '-';
+    const vals = [
+      String(row.flat_no || '').slice(0, 10),
+      String(row.name || '').slice(0, 24),
+      String(row.two_wheeler_count ?? 0),
+      String(row.four_wheeler_count ?? 0),
+      row.non_occupancy ? 'Yes' : 'No',
+      vehText.slice(0, 44),
+    ];
+    cols.forEach((c, i) => {
+      cmds.push('BT', '/F1 8 Tf', `${c.x} ${y} Td`, `(${pdfEsc(vals[i])}) Tj`, 'ET');
+    });
+    cmds.push('0.85 0.85 0.85 RG 0.5 w', `${margin} ${y - 4} m ${pageW - margin} ${y - 4} l S`, '0 0 0 RG');
+    y -= rowH;
+  });
+
+  pages.push(cmds.join('\n'));
+
+  // Build PDF objects: 1=Catalog, 2=Pages, 3=Helvetica, 4=Helvetica-Bold, then Page+Content pairs
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '', // placeholder for Pages
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>',
+  ];
+  const pageRefs = [];
+  pages.forEach((stream) => {
+    const pageObjNum = objects.length + 1;
+    const contentObjNum = objects.length + 2;
+    pageRefs.push(`${pageObjNum} 0 R`);
+    objects.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageW} ${pageH}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${contentObjNum} 0 R >>`);
+    objects.push(`<< /Length ${Buffer.byteLength(stream, 'ascii')} >>\nstream\n${stream}\nendstream`);
+  });
+  objects[1] = `<< /Type /Pages /Kids [${pageRefs.join(' ')}] /Count ${pageRefs.length} >>`;
+
+  let pdf = '%PDF-1.4\n';
+  const offsets = [0];
+  objects.forEach((body, idx) => {
+    offsets.push(Buffer.byteLength(pdf, 'ascii'));
+    pdf += `${idx + 1} 0 obj\n${body}\nendobj\n`;
+  });
+  const xrefOffset = Buffer.byteLength(pdf, 'ascii');
+  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  offsets.slice(1).forEach((off) => {
+    pdf += `${String(off).padStart(10, '0')} 00000 n \n`;
+  });
+  pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`;
+  return Buffer.from(pdf, 'ascii');
+}
+
 module.exports = {
   MemberService,
   DuplicateFlatError,
   buildParkingCsv,
+  buildParkingPdf,
   buildMembersCsv,
   buildMembersImportTemplateCsv,
   parseCsv,

@@ -36,8 +36,8 @@
         <ul class="footer-links">
           <% if (isAuthenticated) { %>
           <li><a href="/members">Member directory</a></li>
-          <li><a href="/update">Update your details</a></li>
           <% if (!isAdmin) { %>
+          <li><a href="/update">Update your details</a></li>
           <li><a href="/complaints">Complaints &amp; Suggestions</a></li>
           <% } %>
           <% if (isAdmin) { %>

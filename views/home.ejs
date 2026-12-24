@@ -22,10 +22,12 @@
               View society documents
               <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-arrow-right"></use></svg>
             </a>
+            <% if (!isAdmin) { %>
             <a class="btn btn-ghost btn-lg" href="/update">
               Update your details
               <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-arrow-up-right"></use></svg>
             </a>
+            <% } %>
             <% } else { %>
             <a class="btn btn-primary btn-lg" href="/login">
               Sign in to portal
@@ -110,10 +112,12 @@
             <span><strong>Household details, kept current</strong> with a personal update link for every member.</span>
           </li>
         </ul>
+        <% if (!isAdmin) { %>
         <a class="text-link" href="/update">
           Update your household details
           <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-arrow-right"></use></svg>
         </a>
+        <% } %>
       </div>
 
       <aside class="glance-card" id="glance" aria-labelledby="glance-title">
@@ -302,10 +306,12 @@
               <li><svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-check"></use></svg> Photos for every family member</li>
               <li><svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-check"></use></svg> Self-service updates via a personal link</li>
             </ul>
+            <% if (!isAdmin) { %>
             <a class="btn btn-primary" href="/update">
               Update your details
               <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-arrow-right"></use></svg>
             </a>
+            <% } %>
           </div>
         </article>
       </div>
@@ -326,10 +332,12 @@
         </div>
         <div class="cta-actions">
           <% if (isAuthenticated) { %>
+          <% if (!isAdmin) { %>
           <a class="btn btn-gold btn-lg" href="/update">
             Update your details
             <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-arrow-right"></use></svg>
           </a>
+          <% } %>
           <a class="btn btn-outline-light btn-lg" href="/documents">View society documents</a>
           <% } else { %>
           <a class="btn btn-gold btn-lg" href="/login">

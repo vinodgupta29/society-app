@@ -66,6 +66,14 @@
               </a>
             </li>
             <% } %>
+            <% if (isAuthenticated && !isAdmin) { %>
+            <li>
+              <a href="/complaints">
+                <span class="submenu-icon"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-mail"></use></svg></span>
+                <span><span class="submenu-title">Complaints &amp; Suggestions</span><span class="submenu-desc">Write to the society office</span></span>
+              </a>
+            </li>
+            <% } %>
           </ul>
         </li>
         <% if (isAuthenticated) { %>
@@ -89,19 +97,19 @@
               </a>
             </li>
             <% } %>
-            <% if (!isAdmin) { %>
-            <li>
-              <a href="/complaints">
-                <span class="submenu-icon"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-mail"></use></svg></span>
-                <span><span class="submenu-title">Complaints &amp; Suggestions</span><span class="submenu-desc">Write to the society office</span></span>
-              </a>
-            </li>
-            <% } %>
             <% if (isAdmin) { %>
             <li>
               <a href="/members/new">
                 <span class="submenu-icon"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-plus"></use></svg></span>
                 <span><span class="submenu-title">Add a Flat</span><span class="submenu-desc">Fill in the membership form</span></span>
+              </a>
+            </li>
+            <% } %>
+            <% if (isAuthenticated && !isAdmin) { %>
+            <li>
+              <a href="/complaints">
+                <span class="submenu-icon"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-mail"></use></svg></span>
+                <span><span class="submenu-title">Complaints &amp; Suggestions</span><span class="submenu-desc">Write to the society office</span></span>
               </a>
             </li>
             <% } %>
@@ -133,6 +141,14 @@
                 <span><span class="submenu-title">Logs</span><span class="submenu-desc">View society activity logs</span></span>
               </a>
             </li>
+            <% if (isAuthenticated && !isAdmin) { %>
+            <li>
+              <a href="/complaints">
+                <span class="submenu-icon"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-mail"></use></svg></span>
+                <span><span class="submenu-title">Complaints &amp; Suggestions</span><span class="submenu-desc">Write to the society office</span></span>
+              </a>
+            </li>
+            <% } %>
           </ul>
         </li>
         <% } %>

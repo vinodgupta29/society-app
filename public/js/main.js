@@ -425,12 +425,10 @@
   }
 
   // -------------------------------------------------------------------------
-  // Admin Parking: vehicle info tooltips (i) and inline editor toggles
+  // Admin Parking: vehicle info tooltips (i) via delegation
   // -------------------------------------------------------------------------
-  const infoTooltips = Array.from(document.querySelectorAll('[data-info-tooltip]'));
-
   function closeInfoTooltips(except) {
-    infoTooltips.forEach((wrap) => {
+    document.querySelectorAll('[data-info-tooltip]').forEach((wrap) => {
       if (wrap === except) return;
       const trigger = wrap.querySelector('[data-info-trigger]');
       const panel = wrap.querySelector('[data-info-panel]');
@@ -439,40 +437,44 @@
     });
   }
 
-  infoTooltips.forEach((wrap) => {
-    const trigger = wrap.querySelector('[data-info-trigger]');
-    const panel = wrap.querySelector('[data-info-panel]');
-    const closeBtn = wrap.querySelector('[data-info-close]');
-    if (!trigger || !panel) return;
+  document.addEventListener('click', (event) => {
+    const target = event.target;
+    if (!(target instanceof Element)) return;
 
-    trigger.addEventListener('click', (event) => {
+    const trigger = target.closest('[data-info-trigger]');
+    if (trigger) {
       event.stopPropagation();
+      const wrap = trigger.closest('[data-info-tooltip]');
+      const panel = wrap ? wrap.querySelector('[data-info-panel]') : null;
+      if (!wrap || !panel) return;
       const willOpen = panel.hidden;
       closeInfoTooltips(willOpen ? wrap : null);
       panel.hidden = !willOpen;
       trigger.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
-    });
+      return;
+    }
 
+    const closeBtn = target.closest('[data-info-close]');
     if (closeBtn) {
-      closeBtn.addEventListener('click', () => {
-        panel.hidden = true;
-        trigger.setAttribute('aria-expanded', 'false');
-        trigger.focus();
-      });
+      const wrap = closeBtn.closest('[data-info-tooltip]');
+      const triggerEl = wrap ? wrap.querySelector('[data-info-trigger]') : null;
+      const panel = wrap ? wrap.querySelector('[data-info-panel]') : null;
+      if (panel) panel.hidden = true;
+      if (triggerEl) {
+        triggerEl.setAttribute('aria-expanded', 'false');
+        triggerEl.focus();
+      }
+      return;
+    }
+
+    if (!target.closest('[data-info-tooltip]')) {
+      closeInfoTooltips(null);
     }
   });
 
-  if (infoTooltips.length > 0) {
-    document.addEventListener('click', (event) => {
-      if (!(event.target instanceof Element) || !event.target.closest('[data-info-tooltip]')) {
-        closeInfoTooltips(null);
-      }
-    });
-
-    document.addEventListener('keydown', (event) => {
-      if (event.key === 'Escape') closeInfoTooltips(null);
-    });
-  }
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') closeInfoTooltips(null);
+  });
 
   // -------------------------------------------------------------------------
   // In-place parking filter (non-occupancy checkbox & search)

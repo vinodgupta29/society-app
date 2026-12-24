@@ -20,6 +20,7 @@
           <p>Find any flat by name, flat number, mobile or family member. Open a profile for the full picture — or update your own record in minutes.</p>
         </div>
 
+        <% if (!isAdmin) { %>
         <aside class="page-hero-aside">
           <span class="page-hero-aside-icon" aria-hidden="true">
             <svg class="icon"><use href="/icons.svg#i-pen-line"></use></svg>
@@ -33,6 +34,7 @@
             <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-arrow-right"></use></svg>
           </a>
         </aside>
+        <% } %>
       </div>
     </div>
   </section>
