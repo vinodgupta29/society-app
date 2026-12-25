@@ -1,0 +1,22 @@
+name: Keep Render Alive
+
+on:
+  schedule:
+    # Runs every 10 minutes to prevent Render Free tier from sleeping
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping /healthz
+        env:
+          APP_URL: ${{ vars.APP_URL }}
+        run: |
+          if [ -z "$APP_URL" ]; then
+            echo "Set repository variable APP_URL (e.g. https://society-app.onrender.com) in GitHub Settings -> Secrets and variables -> Actions -> Variables."
+            exit 0
+          fi
+          curl -fsS --max-time 30 "${APP_URL%/}/healthz"
+          echo ""
