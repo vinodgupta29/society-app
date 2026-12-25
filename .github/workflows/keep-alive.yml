@@ -2,8 +2,8 @@ name: Keep Render Alive
 
 on:
   schedule:
-    # Runs every 10 minutes to prevent Render Free tier from sleeping
-    - cron: '*/10 * * * *'
+    # Runs every 13 minutes to prevent Render Free tier from sleeping
+    - cron: '*/13 * * * *'
   workflow_dispatch:
 
 jobs:
