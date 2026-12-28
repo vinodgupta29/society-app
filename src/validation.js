@@ -1,4 +1,4 @@
-const { BLOOD_GROUPS, VEHICLE_TYPES, MAX_FAMILY, MAX_VEHICLES } = require('./constants');
+const { BLOOD_GROUPS, VEHICLE_TYPES, SOCIETY_ROLES, MAX_FAMILY, MAX_VEHICLES } = require('./constants');
 const {
   normalizeFlatNo,
   oneLine,
@@ -97,6 +97,7 @@ function parseFormBody(body = {}, existing = null) {
     whatsapp: first(body.whatsapp),
     email: first(body.email),
     occupation: first(body.occupation),
+    societyRole: first(body.societyRole),
     dob: oneLine(first(body.dob)),
     bloodGroup: oneLine(first(body.bloodGroup)).toUpperCase(),
     existingPhoto: existing?.photo || null,
@@ -121,6 +122,7 @@ function formFromMember(member) {
     whatsapp: member.whatsapp || '',
     email: member.email || '',
     occupation: member.occupation || '',
+    societyRole: member.society_role || '',
     dob: member.dob || '',
     bloodGroup: member.blood_group || '',
     existingPhoto: member.photo || null,
@@ -159,6 +161,7 @@ function emptyForm() {
     whatsapp: '',
     email: '',
     occupation: '',
+    societyRole: '',
     dob: '',
     bloodGroup: '',
     existingPhoto: null,
@@ -171,6 +174,7 @@ function emptyForm() {
         dob: '',
         bloodGroup: '',
         occupation: '',
+    societyRole: '',
         mobile: '',
         existingPhoto: null,
         removePhoto: false,
@@ -384,6 +388,7 @@ function validateMemberForm(form, uploads, existing = null) {
     whatsapp: whatsapp || null,
     email: email || null,
     occupation: occupation || null,
+    societyRole: SOCIETY_ROLES.includes(oneLine(form.societyRole)) ? oneLine(form.societyRole) : '',
     dob: dob || null,
     blood_group: bloodGroup || null,
     removePhoto: Boolean(form.removePhoto),

@@ -181,16 +181,6 @@
           <% } else { %>
           <p class="results-sort"><svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-home"></use></svg> Sorted by flat number</p>
           <% } %>
-          <div class="view-switch" role="group" aria-label="Choose a layout">
-            <a class="view-switch-btn<%= view === 'grid' ? ' is-active' : '' %>" href="<%= gridViewUrl %>"<%- view === 'grid' ? ' aria-current="true"' : '' %> title="Grid view">
-              <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-grid"></use></svg>
-              <span>Grid view</span>
-            </a>
-            <a class="view-switch-btn<%= view === 'list' ? ' is-active' : '' %>" href="<%= listViewUrl %>"<%- view === 'list' ? ' aria-current="true"' : '' %> title="List view">
-              <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-list"></use></svg>
-              <span>List view</span>
-            </a>
-          </div>
         </div>
       </div>
 
@@ -208,76 +198,58 @@
           </button>
         </div>
       <% } %>
-      <div class="member-grid<%= view === 'list' ? ' member-grid--list' : '' %>" data-view="<%= view %>">
+      <div class="member-grid" data-view="grid">
         <% result.members.forEach((member) => { %>
         <article class="member-card" data-member-href="/members/<%= member.id %>">
-          <div class="member-card-top">
-            <% if (isAdmin) { %>
-            <label style="display: inline-flex; align-items: center; cursor: pointer; align-self: flex-start; padding-top: 0.25rem;" title="Select <%= member.name %>">
-              <input type="checkbox" name="memberIds" value="<%= member.id %>" data-member-checkbox aria-label="Select Flat <%= member.flat_no %>">
-            </label>
-            <% } %>
-            <a class="avatar avatar--lg avatar--tone-<%= toneFor(member.id) %>" href="/members/<%= member.id %>" aria-label="View <%= member.name %>’s details" tabindex="-1">
-              <% if (member.photo) { %>
-              <img src="<%= photoUrl(member.photo) %>" alt="">
-              <% } else { %>
-              <span aria-hidden="true"><%= initials(member.name) %></span>
-              <% } %>
-            </a>
-            <div class="member-card-id">
-              <div class="member-card-tags">
-                <span class="flat-pill"><%= formatFlatDisplay(member.flat_no) %></span>
-                <span class="status-pill <%= member.self_occupied ? 'status-pill--self' : 'status-pill--rented' %>">
-                  <span class="status-dot" aria-hidden="true"></span>
-                  <%= occupancyLabel(member.self_occupied) %>
-                </span>
-                <% if (member.society_role) { %>
-                <span class="status-pill status-pill--role" title="Society committee role">
-                  <span class="status-dot" aria-hidden="true"></span>
-                  <%= member.society_role %>
-                </span>
-                <% } %>
-                <span class="meta-chip" title="Vehicles">
-                  <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-car"></use></svg>
-                  <%= pluralize(member.vehicle_count, 'vehicle') %>
-                </span>
+          <div class="member-card-body">
+            <div class="member-card-head">
+              <div class="member-card-title-row">
+                <span class="flat-pill <%= member.self_occupied ? 'flat-pill--self' : 'flat-pill--rented' %>" title="<%= occupancyLabel(member.self_occupied) %>"><%= formatFlatDisplay(member.flat_no) %></span>
+                <h3><a href="/members/<%= member.id %>"><%= formatMemberName(member) %></a></h3>
               </div>
-              <h3><a href="/members/<%= member.id %>"><%= formatMemberName(member) %></a></h3>
-              <p class="member-card-role"><%= member.occupation || 'Household member' %></p>
+              <% if (isAdmin) { %>
+              <label class="member-card-check" title="Select <%= member.name %>">
+                <input type="checkbox" name="memberIds" value="<%= member.id %>" data-member-checkbox aria-label="Select Flat <%= member.flat_no %>">
+              </label>
+              <% } %>
             </div>
-          </div>
 
-          <dl class="member-card-details">
-            <div>
-              <dt><svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-phone"></use></svg><span class="sr-only">Mobile</span></dt>
-              <dd><a href="<%= phoneHref(member.mobile) %>"><%= formatPhone(member.mobile) %></a></dd>
+            <% if (member.society_role || (filters.blood && member.blood_group)) { %>
+            <div class="member-card-tags">
+              <% if (member.society_role) { %>
+              <span class="status-pill status-pill--role" title="Society committee role">
+                <%= member.society_role %>
+              </span>
+              <% } %>
+              <% if (filters.blood && member.blood_group) { %>
+              <span class="meta-chip meta-chip--blood" title="Owner blood group">
+                <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-droplet"></use></svg>
+                <%= member.blood_group %>
+              </span>
+              <% } %>
             </div>
-            <div class="member-card-email">
-              <dt><svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-mail"></use></svg><span class="sr-only">Email</span></dt>
-              <dd>
-                <% if (member.email) { %>
-                <a href="mailto:<%= member.email %>"><%= member.email %></a>
-                <% } %>
-              </dd>
-            </div>
-          </dl>
-
-          <% if (member.blood_group || (filters.blood && member.matched_family && member.matched_family.length > 0)) { %>
-          <div class="member-card-meta">
-            <% if (member.blood_group) { %>
-            <span class="meta-chip meta-chip--blood" title="Owner blood group">
-              <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-droplet"></use></svg>
-              <%= member.blood_group %>
-            </span>
             <% } %>
+
             <% if (filters.blood && member.matched_family && member.matched_family.length > 0) { %>
-            <div style="width: 100%; margin-top: 6px; padding: 6px 10px; border-left: 3px solid var(--terracotta); background: var(--cream); border-radius: 6px; font-size: 12px;">
-              <strong style="color: var(--ink);">Family match (<%= filters.blood %>):</strong>
-              <% member.matched_family.forEach((fm, idx) => { %><%= idx > 0 ? ', ' : ' ' %><%= fm.name %> (<%= fm.relation %>)<% }) %>
+            <div class="member-card-meta">
+              <div style="width: 100%; margin-top: 6px; padding: 6px 10px; border-left: 3px solid var(--terracotta); background: var(--cream); border-radius: 6px; font-size: 12px;">
+                <strong style="color: var(--ink);">Family match (<%= filters.blood %>):</strong>
+                <% member.matched_family.forEach((fm, idx) => { %><%= idx > 0 ? ', ' : ' ' %><%= fm.name %> (<%= fm.relation %>)<% }) %>
+              </div>
             </div>
             <% } %>
           </div>
-          <% } %>
+
+          <div class="member-card-footer">
+            <a class="member-card-phone" href="<%= phoneHref(member.mobile) %>">
+              <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-phone"></use></svg>
+              <span><%= formatPhone(member.mobile) %></span>
+            </a>
+            <div class="member-card-vehicles" aria-label="Vehicles">
+              <span>Bikes <strong><%= member.two_wheeler_count ?? 0 %></strong></span>
+              <span>Cars <strong><%= member.four_wheeler_count ?? 0 %></strong></span>
+            </div>
+          </div>
         </article>
         <% }) %>
       </div>

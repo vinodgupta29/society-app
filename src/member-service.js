@@ -124,7 +124,9 @@ class MemberService {
     const members = await this.db.all(
       `SELECT m.*,
         (SELECT COUNT(*) FROM family_members f WHERE f.member_id = m.id) AS family_count,
-        (SELECT COUNT(*) FROM vehicles v WHERE v.member_id = m.id) AS vehicle_count
+        (SELECT COUNT(*) FROM vehicles v WHERE v.member_id = m.id) AS vehicle_count,
+        (SELECT COUNT(*) FROM vehicles v WHERE v.member_id = m.id AND v.type = '2W') AS two_wheeler_count,
+        (SELECT COUNT(*) FROM vehicles v WHERE v.member_id = m.id AND v.type = '4W') AS four_wheeler_count
       FROM members m
       ${where}
       ORDER BY m.flat_no COLLATE NOCASE ASC, m.id ASC
@@ -154,6 +156,8 @@ class MemberService {
         ...member,
         family_count: Number(member.family_count),
         vehicle_count: Number(member.vehicle_count),
+        two_wheeler_count: Number(member.two_wheeler_count),
+        four_wheeler_count: Number(member.four_wheeler_count),
         self_occupied: Number(member.self_occupied),
         matched_family: matchedFamilyByMember.get(Number(member.id)) || [],
       })),
@@ -268,8 +272,8 @@ class MemberService {
         const result = await tx.run(
           `INSERT INTO members (
             flat_no, carpet_area, self_occupied, photo, name, address, care_of, mobile, whatsapp,
-            email, occupation, dob, blood_group, update_token, created_at, updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            email, occupation, dob, blood_group, society_role, update_token, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             normalizeFlatNo(data.flat_no),
             data.carpet_area || null,
@@ -284,6 +288,7 @@ class MemberService {
             data.occupation || null,
             data.dob || null,
             data.blood_group || null,
+            data.societyRole || '',
             updateToken,
             now,
             now,
@@ -309,7 +314,7 @@ class MemberService {
         const result = await tx.run(
           `UPDATE members SET
             flat_no = ?, carpet_area = ?, self_occupied = ?, photo = ?, name = ?, address = ?, care_of = ?,
-            mobile = ?, whatsapp = ?, email = ?, occupation = ?, dob = ?, blood_group = ?,
+            mobile = ?, whatsapp = ?, email = ?, occupation = ?, dob = ?, blood_group = ?, society_role = ?,
             updated_at = ?
           WHERE id = ?`,
           [
@@ -326,6 +331,7 @@ class MemberService {
             data.occupation || null,
             data.dob || null,
             data.blood_group || null,
+            data.societyRole || '',
             now,
             numericId,
           ],

@@ -385,6 +385,18 @@
                     <% if (errors.occupation) { %><p class="field-error" id="occupation-error"><%= errors.occupation %></p><% } %>
                   </div>
 
+                  <% if (isAdmin) { %>
+                  <div class="field">
+                    <label class="field-label" for="societyRole">Committee role <span class="optional">Optional</span></label>
+                    <select id="societyRole" name="societyRole">
+                      <option value="">No committee role</option>
+                      <% ['Secretary', 'Chairman', 'Treasurer', 'Committee Member'].forEach((roleName) => { %>
+                      <option value="<%= roleName %>"<%= form.societyRole === roleName ? ' selected' : '' %>><%= roleName %></option>
+                      <% }) %>
+                    </select>
+                  </div>
+                  <% } %>
+
                   <div class="field<%= errors.dob ? ' has-error' : '' %>">
                     <label class="field-label" for="dob">Date of birth <span class="optional">Optional</span></label>
                     <input
