@@ -253,7 +253,7 @@ async function createApp(overrides = {}) {
   });
 
   app.get('/healthz', (req, res) => {
-    res.json({ ok: true });
+    res.status(200).type('text/plain').send('ok');
   });
 
   // ---------------------------------------------------------------------------
