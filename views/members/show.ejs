@@ -51,6 +51,17 @@
 
         <div class="profile-hero-actions">
           <% if (isAdmin) { %>
+          <form method="post" action="/admin/members/<%= member.id %>/role" style="display: inline-flex; align-items: center; gap: 6px;">
+            <input type="hidden" name="returnTo" value="/members/<%= member.id %>">
+            <label class="sr-only" for="detail-role-select">Society role</label>
+            <select id="detail-role-select" name="society_role" class="member-role-select" aria-label="Society committee role">
+              <option value="">No committee role</option>
+              <% ['Secretary', 'Chairman', 'Treasurer', 'Committee Member'].forEach((roleName) => { %>
+              <option value="<%= roleName %>" <%= member.society_role === roleName ? 'selected' : '' %>><%= roleName %></option>
+              <% }) %>
+            </select>
+            <button class="btn btn-outline-light btn-sm" type="submit">Save role</button>
+          </form>
           <a class="btn btn-gold" href="/members/<%= member.id %>/edit">
             <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-edit"></use></svg>
             Edit details
