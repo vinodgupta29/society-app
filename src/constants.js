@@ -1,5 +1,6 @@
 const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
 const VEHICLE_TYPES = ['2W', '4W'];
+const SOCIETY_ROLES = ['Secretary', 'Chairman', 'Treasurer', 'Committee Member'];
 const RELATION_SUGGESTIONS = [
   'Spouse',
   'Son',
@@ -19,6 +20,7 @@ const MAX_IMAGE_BYTES = 3 * 1024 * 1024;
 module.exports = {
   BLOOD_GROUPS,
   VEHICLE_TYPES,
+  SOCIETY_ROLES,
   RELATION_SUGGESTIONS,
   MAX_FAMILY,
   MAX_VEHICLES,

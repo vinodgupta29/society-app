@@ -340,6 +340,116 @@ async function createApp(overrides = {}) {
     return res.redirect(303, '/');
   });
 
+  app.get('/change-password', requireAuth, (req, res) => {
+    return res.render('change-password', {
+      pageTitle: 'Change password',
+      metaDescription: `Change your login password for ${config.society.name}.`,
+      activeNav: 'password',
+      errorMessage: null,
+    });
+  });
+
+  app.post('/change-password', requireAuth, async (req, res) => {
+    const currentPassword = String(req.body.current_password || '');
+    const newPassword = String(req.body.new_password || '');
+    const confirmPassword = String(req.body.confirm_password || '');
+
+    if (newPassword !== confirmPassword) {
+      return res.status(400).render('change-password', {
+        pageTitle: 'Change password',
+        metaDescription: `Change your login password for ${config.society.name}.`,
+        activeNav: 'password',
+        errorMessage: 'New password and confirmation do not match.',
+      });
+    }
+
+    const result = await auth.changePassword(req.user.id, currentPassword, newPassword);
+    if (!result.ok) {
+      return res.status(400).render('change-password', {
+        pageTitle: 'Change password',
+        metaDescription: `Change your login password for ${config.society.name}.`,
+        activeNav: 'password',
+        errorMessage: result.error,
+      });
+    }
+
+    await activity.log({
+      user: req.user,
+      action: 'PASSWORD_CHANGE',
+      flatNo: req.user.flatNo,
+      targetType: 'user',
+      targetLabel: req.user.username,
+      details: 'Changed own login password',
+    });
+
+    setFlash(res, 'success', 'Your password has been updated.');
+    return res.redirect(303, '/change-password');
+  });
+
+  app.post('/admin/members/:id/reset-password', requireAdmin, async (req, res) => {
+    const memberId = Number(req.params.id);
+    if (!Number.isInteger(memberId) || memberId <= 0) {
+      return res.status(400).send('Invalid member id.');
+    }
+    const result = await auth.resetResidentPassword(memberId, req.body.new_password);
+    if (!result.ok) {
+      setFlash(res, 'error', result.error || 'Could not reset password.');
+      return res.redirect(303, `/members/${memberId}`);
+    }
+
+    await activity.log({
+      user: req.user,
+      action: 'PASSWORD_RESET',
+      flatNo: result.flatNo,
+      targetType: 'member',
+      targetLabel: `Flat ${result.flatNo}`,
+      details: `Admin reset resident password for ${result.username}`,
+    });
+
+    setFlash(
+      res,
+      'success',
+      `Resident password for Flat ${result.flatNo} reset to ${result.password}.`,
+    );
+    return res.redirect(303, `/members/${memberId}`);
+  });
+
+  app.post('/admin/members/:id/role', requireAdmin, async (req, res) => {
+    const memberId = Number(req.params.id);
+    if (!Number.isInteger(memberId) || memberId <= 0) {
+      return res.status(400).send('Invalid member id.');
+    }
+    const rawRole = String(req.body.society_role || '').trim();
+    const societyRole = constants.SOCIETY_ROLES.includes(rawRole) ? rawRole : '';
+    const member = await db.get('SELECT id, flat_no FROM members WHERE id = ?', [memberId]);
+    if (!member) {
+      setFlash(res, 'error', 'Member not found.');
+      return res.redirect(303, '/members');
+    }
+    await db.run('UPDATE members SET society_role = ?, updated_at = ? WHERE id = ?', [
+      societyRole,
+      new Date().toISOString(),
+      memberId,
+    ]);
+    await activity.log({
+      user: req.user,
+      action: 'MEMBER_ROLE_UPDATE',
+      flatNo: member.flat_no,
+      targetType: 'member',
+      targetLabel: `Flat ${member.flat_no}`,
+      details: societyRole ? `Assigned role: ${societyRole}` : 'Cleared society role',
+    });
+    setFlash(
+      res,
+      'success',
+      societyRole
+        ? `Updated role for Flat ${member.flat_no} to ${societyRole}.`
+        : `Cleared society role for Flat ${member.flat_no}.`,
+    );
+    const returnTo = isSafeRedirectPath(req.body.returnTo) ? req.body.returnTo : '/members';
+    return res.redirect(303, returnTo);
+  });
+
   app.get('/', async (req, res) => {
     const stats = await service.getStats();
     const allDocuments = req.user ? await documents.listPublished() : [];

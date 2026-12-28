@@ -906,15 +906,41 @@ function pdfEsc(value) {
     .replace(/\)/g, '\\)');
 }
 
+function wrapPdfText(text, maxChars = 42) {
+  const str = String(text || '');
+  if (str.length <= maxChars) return [str];
+  const lines = [];
+  let remaining = str;
+  while (remaining.length > maxChars) {
+    let splitAt = remaining.lastIndexOf(', ', maxChars);
+    if (splitAt > 0) {
+      splitAt += 1; // keep comma on current line
+    } else {
+      splitAt = remaining.lastIndexOf(' ', maxChars);
+    }
+    if (splitAt <= 0) splitAt = maxChars;
+    lines.push(remaining.slice(0, splitAt).trim());
+    remaining = remaining.slice(splitAt).trim();
+  }
+  if (remaining) lines.push(remaining);
+  return lines;
+}
+
 function buildParkingPdf(rows = [], summary = {}) {
   const pageW = 595;
   const pageH = 842;
   const margin = 36;
-  const rowH = 18;
+  const baseRowH = 18;
+  const lineStep = 11;
   const headerY = pageH - 46;
+  const dateStr = new Date().toLocaleDateString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
   const cols = [
-    { label: 'Flat', x: margin + 4, w: 52 },
-    { label: 'Owner', x: margin + 58, w: 128 },
+    { label: 'Flat', x: margin + 4, w: 56 },
+    { label: 'Owner', x: margin + 62, w: 124 },
     { label: '2W', x: margin + 188, w: 26 },
     { label: '4W', x: margin + 216, w: 26 },
     { label: 'Non-Occ', x: margin + 244, w: 48 },
@@ -929,9 +955,10 @@ function buildParkingPdf(rows = [], summary = {}) {
     cmds = [];
     y = headerY;
     cmds.push('BT', '/F2 13 Tf', `${margin} ${y} Td`, `(Yamuna Krupa CHS - Parking & Non-Occupancy Report) Tj`, 'ET');
+    cmds.push('BT', '/F1 8.5 Tf', `${pageW - margin - 108} ${y + 2} Td`, `(Date: ${pdfEsc(dateStr)}) Tj`, 'ET');
     y -= 16;
     if (isFirst) {
-      const sumText = `Flats: ${summary.totalFlats ?? rows.length}  |  2W: ${summary.total2W ?? 0}  |  4W: ${summary.total4W ?? 0}  |  Non-occupancy: ${summary.nonOccupancyCount ?? 0}`;
+      const sumText = `Flats: ${summary.totalFlats ?? rows.length}  |  2W: ${summary.total2W ?? 0}  |  4W: ${summary.total4W ?? 0}  |  Non-occupancy: ${summary.nonOccupancyCount ?? 0}  |  * = Tenant`;
       cmds.push('BT', '/F1 9 Tf', `${margin} ${y} Td`, `(${pdfEsc(sumText)}) Tj`, 'ET');
       y -= 18;
     }
@@ -940,33 +967,40 @@ function buildParkingPdf(rows = [], summary = {}) {
     cols.forEach((c) => {
       cmds.push('BT', '/F2 8.5 Tf', `${c.x} ${y} Td`, `(${pdfEsc(c.label)}) Tj`, 'ET');
     });
-    y -= rowH;
+    y -= baseRowH;
   };
 
   startPage(true);
 
   rows.forEach((row, idx) => {
-    if (y < margin + 24) {
+    const vehText = (row.vehicles || []).map((v) => `${v.type}:${v.number}`).join(', ') || '-';
+    const vehLines = wrapPdfText(vehText, 42);
+    const currentRowH = Math.max(baseRowH, 7 + vehLines.length * lineStep);
+
+    if (y - currentRowH < margin + 12) {
       pages.push(cmds.join('\n'));
       startPage(false);
     }
     if (idx % 2 === 1) {
-      cmds.push('0.97 0.97 0.96 rg', `${margin} ${y - 4} ${pageW - margin * 2} ${rowH} re f`, '0 0 0 rg');
+      cmds.push('0.97 0.97 0.96 rg', `${margin} ${y - currentRowH + 14} ${pageW - margin * 2} ${currentRowH} re f`, '0 0 0 rg');
     }
-    const vehText = (row.vehicles || []).map((v) => `${v.type}:${v.number}`).join(', ') || '-';
+    const flatLabel = `${String(row.flat_no || '').slice(0, 10)}${row.non_occupancy ? ' *' : ''}`;
     const vals = [
-      String(row.flat_no || '').slice(0, 10),
-      String(row.name || '').slice(0, 24),
+      flatLabel,
+      String(row.name || '').slice(0, 23),
       String(row.two_wheeler_count ?? 0),
       String(row.four_wheeler_count ?? 0),
       row.non_occupancy ? 'Yes' : 'No',
-      vehText.slice(0, 44),
     ];
-    cols.forEach((c, i) => {
-      cmds.push('BT', '/F1 8 Tf', `${c.x} ${y} Td`, `(${pdfEsc(vals[i])}) Tj`, 'ET');
+    vals.forEach((val, i) => {
+      cmds.push('BT', '/F1 8 Tf', `${cols[i].x} ${y} Td`, `(${pdfEsc(val)}) Tj`, 'ET');
     });
-    cmds.push('0.85 0.85 0.85 RG 0.5 w', `${margin} ${y - 4} m ${pageW - margin} ${y - 4} l S`, '0 0 0 RG');
-    y -= rowH;
+    vehLines.forEach((line, lineIdx) => {
+      cmds.push('BT', '/F1 8 Tf', `${cols[5].x} ${y - lineIdx * lineStep} Td`, `(${pdfEsc(line)}) Tj`, 'ET');
+    });
+    const borderY = y - currentRowH + 14;
+    cmds.push('0.85 0.85 0.85 RG 0.5 w', `${margin} ${borderY} m ${pageW - margin} ${borderY} l S`, '0 0 0 RG');
+    y -= currentRowH;
   });
 
   pages.push(cmds.join('\n'));

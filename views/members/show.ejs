@@ -55,6 +55,12 @@
             <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-edit"></use></svg>
             Edit details
           </a>
+          <form method="post" action="/admin/members/<%= member.id %>/reset-password" data-confirm="Reset resident login password for Flat <%= member.flat_no %> back to default (<%= String(member.flat_no || '').toUpperCase().replace(/[^A-Z0-9]/g, '') %>)?">
+            <button class="btn btn-outline-light" type="submit">
+              <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-key"></use></svg>
+              Reset password
+            </button>
+          </form>
           <form method="post" action="/members/<%= member.id %>/delete" data-confirm="Delete Flat <%= member.flat_no %> (<%= member.name %>) permanently? This cannot be undone.">
             <button class="btn btn-outline-light" type="submit">
               <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-trash"></use></svg>

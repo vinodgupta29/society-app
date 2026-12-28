@@ -7305,6 +7305,38 @@ ol {
   background: rgba(250, 245, 234, 0.65);
 }
 
+.status-pill--role {
+  background: #ede9fe;
+  color: #4c1d95;
+  border: 1px solid #ddd6fe;
+}
+
+.status-pill--role .status-dot {
+  background: #6d28d9;
+}
+
+.member-role-editor {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.member-role-select {
+  font-size: 12px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--line-strong);
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.btn-xs {
+  padding: 4px 10px;
+  font-size: 12px;
+  line-height: 1.3;
+}
+
 .parking-table .col-num,
 .parking-table .col-info {
   text-align: center;

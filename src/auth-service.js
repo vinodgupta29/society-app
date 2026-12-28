@@ -232,6 +232,59 @@ class AuthService {
     const result = await this.db.run('DELETE FROM sessions WHERE token_hash = ?', [hashSessionToken(token)]);
     return Number(result.changes) > 0;
   }
+
+  async changePassword(userId, currentPassword, newPassword) {
+    const row = await this.db.get('SELECT id, password_hash FROM users WHERE id = ?', [Number(userId)]);
+    if (!row) {
+      return { ok: false, error: 'Account not found.' };
+    }
+    if (!verifyPassword(String(currentPassword || ''), row.password_hash)) {
+      return { ok: false, error: 'Current password is incorrect.' };
+    }
+    const cleanNew = String(newPassword || '');
+    if (cleanNew.length < 6) {
+      return { ok: false, error: 'New password must be at least 6 characters.' };
+    }
+    const now = new Date().toISOString();
+    await this.db.run('UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?', [
+      hashPassword(cleanNew),
+      now,
+      Number(userId),
+    ]);
+    return { ok: true };
+  }
+
+  async resetResidentPassword(memberId, newPassword = '') {
+    const member = await this.db.get('SELECT id, flat_no, name FROM members WHERE id = ?', [Number(memberId)]);
+    if (!member) {
+      return { ok: false, error: 'Member not found.' };
+    }
+    const compactFlat = String(member.flat_no || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const targetPassword = String(newPassword || '').trim() || compactFlat;
+    if (targetPassword.length < 3) {
+      return { ok: false, error: 'Password must be at least 3 characters.' };
+    }
+    const now = new Date().toISOString();
+    const existing = await this.db.get(
+      "SELECT id, username FROM users WHERE member_id = ? AND role = 'resident' LIMIT 1",
+      [Number(member.id)],
+    );
+    if (existing) {
+      await this.db.run('UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?', [
+        hashPassword(targetPassword),
+        now,
+        Number(existing.id),
+      ]);
+      return { ok: true, flatNo: member.flat_no, username: existing.username, password: targetPassword };
+    }
+    const uname = compactFlat.toLowerCase();
+    await this.db.run(
+      `INSERT INTO users (username, password_hash, role, display_name, member_id, created_at, updated_at)
+       VALUES (?, ?, 'resident', ?, ?, ?, ?)`,
+      [uname, hashPassword(targetPassword), member.name || `Flat ${member.flat_no}`, Number(member.id), now, now],
+    );
+    return { ok: true, flatNo: member.flat_no, username: uname, password: targetPassword };
+  }
 }
 
 module.exports = {

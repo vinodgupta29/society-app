@@ -231,6 +231,12 @@
                   <span class="status-dot" aria-hidden="true"></span>
                   <%= occupancyLabel(member.self_occupied) %>
                 </span>
+                <% if (member.society_role) { %>
+                <span class="status-pill status-pill--role" title="Society committee role">
+                  <span class="status-dot" aria-hidden="true"></span>
+                  <%= member.society_role %>
+                </span>
+                <% } %>
                 <span class="meta-chip" title="Vehicles">
                   <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-car"></use></svg>
                   <%= pluralize(member.vehicle_count, 'vehicle') %>
@@ -238,6 +244,18 @@
               </div>
               <h3><a href="/members/<%= member.id %>"><%= formatMemberName(member) %></a></h3>
               <p class="member-card-role"><%= member.occupation || 'Household member' %></p>
+              <% if (isAdmin) { %>
+              <div class="member-role-editor">
+                <label class="sr-only" for="role-select-<%= member.id %>">Society role for <%= member.flat_no %></label>
+                <select id="role-select-<%= member.id %>" name="society_role" form="role-form-<%= member.id %>" class="member-role-select">
+                  <option value="">No committee role</option>
+                  <% ['Secretary', 'Chairman', 'Treasurer', 'Committee Member'].forEach((roleName) => { %>
+                  <option value="<%= roleName %>" <%= member.society_role === roleName ? 'selected' : '' %>><%= roleName %></option>
+                  <% }) %>
+                </select>
+                <button class="btn btn-soft btn-xs" type="submit" form="role-form-<%= member.id %>">Save</button>
+              </div>
+              <% } %>
             </div>
           </div>
 
@@ -251,8 +269,6 @@
               <dd>
                 <% if (member.email) { %>
                 <a href="mailto:<%= member.email %>"><%= member.email %></a>
-                <% } else { %>
-                <span class="muted">Email not provided</span>
                 <% } %>
               </dd>
             </div>
@@ -380,6 +396,11 @@
       <% } %>
     </div>
   </section>
+  <% if (isAdmin && result.members && result.members.length > 0) { %>
+    <% result.members.forEach((member) => { %>
+    <form id="role-form-<%= member.id %>" method="post" action="/admin/members/<%= member.id %>/role" hidden></form>
+    <% }) %>
+  <% } %>
 </main>
 
 <%- include('../partials/footer') %>

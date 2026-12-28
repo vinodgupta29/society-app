@@ -192,7 +192,7 @@ async function openDatabase(dbPath, { tursoUrl = '', tursoAuthToken = '' } = {})
     await db.exec('ALTER TABLE users ADD COLUMN member_id INTEGER REFERENCES members(id) ON DELETE SET NULL;');
   }
   const memberCols = await db.all('PRAGMA table_info(members)');
-  for (const colName of ['salutation', 'joint_owner_salutation', 'joint_owner_name', 'carpet_area']) {
+  for (const colName of ['salutation', 'joint_owner_salutation', 'joint_owner_name', 'carpet_area', 'society_role']) {
     if (!memberCols.some((col) => col.name === colName)) {
       await db.exec(`ALTER TABLE members ADD COLUMN ${colName} TEXT;`);
     }
