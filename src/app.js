@@ -124,6 +124,10 @@ async function createApp(overrides = {}) {
   app.set('view engine', 'ejs');
   app.set('views', viewsDir);
 
+  app.get('/healthz', (req, res) => {
+    res.status(204).end();
+  });
+
   app.use(
     helmet({
       contentSecurityPolicy: {
@@ -250,10 +254,6 @@ async function createApp(overrides = {}) {
       res.setHeader('X-Robots-Tag', 'noindex, nofollow');
     }
     next();
-  });
-
-  app.get('/healthz', (req, res) => {
-    res.status(200).type('text/plain').send('ok');
   });
 
   // ---------------------------------------------------------------------------
