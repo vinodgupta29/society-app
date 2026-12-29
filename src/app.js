@@ -736,10 +736,7 @@ async function createApp(overrides = {}) {
   });
 
   app.get('/admin/parking/export', requireAdmin, async (req, res) => {
-    const q = String(req.query.q || '').trim().slice(0, 80);
-    const nonOccupancyOnly = req.query.nonOccupancy === '1';
-    const hasVehiclesOnly = req.query.hasVehicles === '1';
-    const report = await service.getParkingReport({ q, nonOccupancyOnly, hasVehiclesOnly });
+    const report = await service.getParkingReport();
     const pdfBuffer = buildParkingPdf(report.rows, report.summary);
 
     await activity.log({
