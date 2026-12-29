@@ -17,7 +17,7 @@
           <li><a href="/">Home</a></li>
           <% if (mode === 'create') { %>
           <li><a href="/members">Member directory</a></li>
-          <li aria-current="page">Add a household</li>
+          <li aria-current="page">Add a unit</li>
           <% } else if (mode === 'edit') { %>
           <li><a href="/members">Member directory</a></li>
           <li><a href="/members/<%= existing.id %>"><%= existing.name %></a></li>
@@ -36,7 +36,7 @@
           <% if (mode !== 'create') { %>
           <p class="form-hero-context">
             <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-home"></use></svg>
-            Flat <%= existing.flat_no %> · <%= existing.name %>
+            <%= existing.unit_type === 'shop' ? 'Shop' : 'Flat' %> <%= existing.flat_no %> · <%= existing.name %>
           </p>
           <% } %>
         </div>
@@ -99,18 +99,29 @@
               <header class="form-section-head">
                 <span class="form-section-number" aria-hidden="true">01</span>
                 <div>
-                  <h2 id="household-title">Household &amp; photo</h2>
-                  <p>Start with the flat number, whether it’s self-occupied, and a recent photo of the primary member.</p>
+                  <h2 id="household-title">Unit &amp; photo</h2>
+                  <p>Start with the unit type and number, whether it’s self-occupied, and a recent photo of the primary member.</p>
                 </div>
               </header>
 
               <div class="form-section-body household-grid">
                 <div class="household-fields">
+                  <div class="field" style="margin-bottom: 14px;">
+                    <label class="field-label" for="unitType">Unit type</label>
+                    <span class="select-wrap">
+                      <select id="unitType" name="unitType" data-unit-type-select>
+                        <option value="flat"<%= form.unitType !== 'shop' ? ' selected' : '' %>>Flat</option>
+                        <option value="shop"<%= form.unitType === 'shop' ? ' selected' : '' %>>Shop</option>
+                      </select>
+                      <svg class="icon icon--sm select-chevron" aria-hidden="true"><use href="/icons.svg#i-chevron-down"></use></svg>
+                    </span>
+                  </div>
+
                   <div class="field-grid">
-                    <div class="field<%= errors.wing ? ' has-error' : '' %>">
+                    <div class="field<%= errors.wing ? ' has-error' : '' %>" data-wing-field<%= form.unitType === 'shop' ? ' hidden' : '' %>>
                       <label class="field-label" for="wing">Wing <span class="req" aria-hidden="true">*</span></label>
                       <span class="select-wrap">
-                        <select id="wing" name="wing" required data-flat-wing>
+                        <select id="wing" name="wing"<%= form.unitType === 'shop' ? ' disabled' : ' required' %> data-flat-wing>
                           <option value=""<%= !form.wing ? ' selected' : '' %>>Select wing</option>
                           <option value="A"<%= form.wing === 'A' ? ' selected' : '' %>>A</option>
                           <option value="B"<%= form.wing === 'B' ? ' selected' : '' %>>B</option>
@@ -121,7 +132,7 @@
                     </div>
 
                     <div class="field<%= errors.flatNo ? ' has-error' : '' %>">
-                      <label class="field-label" for="flatNumber">Flat number <span class="req" aria-hidden="true">*</span></label>
+                      <label class="field-label" for="flatNumber"><span data-flat-number-label><%= form.unitType === 'shop' ? 'Shop number' : 'Flat number' %></span> <span class="req" aria-hidden="true">*</span></label>
                       <input
                         id="flatNumber"
                         name="flatNumber"
@@ -167,7 +178,7 @@
                   </div>
 
                   <fieldset class="field field--fieldset<%= errors.selfOccupied ? ' has-error' : '' %>" aria-describedby="<%= errors.selfOccupied ? 'selfOccupied-error' : 'selfOccupied-hint' %>">
-                    <legend class="field-label">Is the flat self-occupied? <span class="req" aria-hidden="true">*</span></legend>
+                    <legend class="field-label">Is the unit self-occupied? <span class="req" aria-hidden="true">*</span></legend>
                     <div class="segmented">
                       <label class="segment">
                         <input type="radio" name="selfOccupied" value="1"<%= form.selfOccupied === '1' ? ' checked' : '' %> required>
@@ -184,7 +195,7 @@
                         </span>
                       </label>
                     </div>
-                    <p class="field-hint" id="selfOccupied-hint">Choose “No” if the flat is let out and you are the registered member.</p>
+                    <p class="field-hint" id="selfOccupied-hint">Choose “No” if the unit is let out and you are the registered member.</p>
                     <% if (errors.selfOccupied) { %><p class="field-error" id="selfOccupied-error"><%= errors.selfOccupied %></p><% } %>
                   </fieldset>
                 </div>
@@ -544,18 +555,18 @@
         <aside class="form-aside" aria-label="Form help">
           <div class="aside-card aside-card--dark">
             <span class="aside-icon" aria-hidden="true"><svg class="icon"><use href="/icons.svg#i-id-card"></use></svg></span>
-            <h2><%= mode === 'update' ? 'Your household record' : mode === 'edit' ? 'Editing this household' : 'Your membership form' %></h2>
+            <h2><%= mode === 'update' ? 'Your unit record' : mode === 'edit' ? 'Editing this unit' : 'Your membership form' %></h2>
             <p>
               <% if (mode === 'update') { %>
-              You’re updating Flat <%= existing.flat_no %>. Take a moment to check each section — changes go live as soon as you save.
+              You’re updating <%= existing.unit_type === 'shop' ? 'Shop' : 'Flat' %> <%= existing.flat_no %>. Take a moment to check each section — changes go live as soon as you save.
               <% } else if (mode === 'edit') { %>
-              You’re editing Flat <%= existing.flat_no %>. Blank optional fields are fine; family and vehicle rows can be added or removed.
+              You’re editing <%= existing.unit_type === 'shop' ? 'Shop' : 'Flat' %> <%= existing.flat_no %>. Blank optional fields are fine; family and vehicle rows can be added or removed.
               <% } else { %>
               Four short sections, one save. Everything goes straight into the society’s member register.
               <% } %>
             </p>
             <nav class="form-progress" aria-label="Form sections">
-              <a href="#household"><span>01</span> Household &amp; photo</a>
+              <a href="#household"><span>01</span> Unit &amp; photo</a>
               <a href="#owner"><span>02</span> Owner details</a>
               <a href="#family"><span>03</span> Family details</a>
               <a href="#vehicles"><span>04</span> Vehicle details</a>
@@ -565,7 +576,7 @@
           <div class="aside-card">
             <h2>Helpful to have handy</h2>
             <ul class="aside-list">
-              <li><svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-check"></use></svg> Your flat number and occupancy status</li>
+              <li><svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-check"></use></svg> Your unit number and occupancy status</li>
               <li><svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-check"></use></svg> A recent photo of the primary member</li>
               <li><svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-check"></use></svg> Family dates of birth and blood groups</li>
               <li><svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-check"></use></svg> Vehicle models and registration numbers</li>

@@ -101,6 +101,18 @@
           </div>
 
           <div class="filter-field">
+            <label for="directory-unit-type">Unit</label>
+            <div class="select-wrap">
+              <select id="directory-unit-type" name="unitType" data-auto-submit>
+                <option value=""<%= filters.unitType === '' ? ' selected' : '' %>>All</option>
+                <option value="flat"<%= filters.unitType === 'flat' ? ' selected' : '' %>>Flats</option>
+                <option value="shop"<%= filters.unitType === 'shop' ? ' selected' : '' %>>Shops</option>
+              </select>
+              <svg class="icon icon--sm select-chevron" aria-hidden="true"><use href="/icons.svg#i-chevron-down"></use></svg>
+            </div>
+          </div>
+
+          <div class="filter-field">
             <label for="directory-occupancy">Type</label>
             <div class="select-wrap">
               <select id="directory-occupancy" name="occupancy" data-auto-submit>
@@ -214,8 +226,11 @@
               <% } %>
             </div>
 
-            <% if (member.society_role || (filters.blood && member.blood_group)) { %>
+            <% if (member.unit_type === 'shop' || member.society_role || (filters.blood && member.blood_group)) { %>
             <div class="member-card-tags">
+              <% if (member.unit_type === 'shop') { %>
+              <span class="status-pill status-pill--role" title="Commercial shop">Shop</span>
+              <% } %>
               <% if (member.society_role) { %>
               <span class="status-pill status-pill--role" title="Society committee role">
                 <%= member.society_role %>

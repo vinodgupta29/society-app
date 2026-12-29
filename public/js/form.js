@@ -420,33 +420,59 @@
   });
 
   // -------------------------------------------------------------------------
-  // Wing + Flat number live sync (User ID: A202, Display: A-202)
+  // Unit type (Flat / Shop) + Wing + Unit number live sync
   // -------------------------------------------------------------------------
+  const unitTypeSelect = form.querySelector('[data-unit-type-select]');
+  const wingField = form.querySelector('[data-wing-field]');
   const wingSelect = form.querySelector('[data-flat-wing]');
+  const flatLabel = form.querySelector('[data-flat-number-label]');
   const flatNumberInput = form.querySelector('[data-flat-number]');
   const flatCombinedInput = form.querySelector('[data-flat-combined]');
   const flatUserIdPreview = form.querySelector('[data-flat-userid]');
   const flatDisplayPreview = form.querySelector('[data-flat-display]');
 
+  function syncUnitType() {
+    const isShop = Boolean(unitTypeSelect && unitTypeSelect.value === 'shop');
+    if (wingField) wingField.hidden = isShop;
+    if (wingSelect) {
+      wingSelect.disabled = isShop;
+      wingSelect.required = !isShop;
+      if (isShop) wingSelect.value = '';
+    }
+    if (flatLabel) flatLabel.textContent = isShop ? 'Shop number' : 'Flat number';
+    if (flatNumberInput) flatNumberInput.placeholder = isShop ? 'e.g. Shop-1' : 'e.g. 202';
+    syncFlatFields();
+  }
+
   function syncFlatFields() {
-    if (!wingSelect || !flatNumberInput) return;
-    const wing = wingSelect.value.trim().toUpperCase();
+    if (!flatNumberInput) return;
+    const isShop = Boolean(unitTypeSelect && unitTypeSelect.value === 'shop');
+    const wing = isShop || !wingSelect ? '' : wingSelect.value.trim().toUpperCase();
     const num = flatNumberInput.value.trim().toUpperCase();
     const compactNum = num.replace(/[^A-Z0-9]/g, '');
     if (flatCombinedInput) {
       flatCombinedInput.value = wing && num ? `${wing}-${num}` : num;
     }
     if (flatUserIdPreview) {
-      flatUserIdPreview.textContent = wing && compactNum ? `${wing}${compactNum}` : 'A202';
+      if (isShop) {
+        flatUserIdPreview.textContent = compactNum || 'SHOP1';
+      } else {
+        flatUserIdPreview.textContent = wing && compactNum ? `${wing}${compactNum}` : 'A202';
+      }
     }
     if (flatDisplayPreview) {
-      flatDisplayPreview.textContent = wing && num ? `${wing}-${num}` : 'A-202';
+      if (isShop) {
+        flatDisplayPreview.textContent = num || 'SHOP-1';
+      } else {
+        flatDisplayPreview.textContent = wing && num ? `${wing}-${num}` : 'A-202';
+      }
     }
   }
 
+  if (unitTypeSelect) unitTypeSelect.addEventListener('change', syncUnitType);
   if (wingSelect) wingSelect.addEventListener('change', syncFlatFields);
   if (flatNumberInput) flatNumberInput.addEventListener('input', syncFlatFields);
-  syncFlatFields();
+  syncUnitType();
 
   // -------------------------------------------------------------------------
   // Initial sync

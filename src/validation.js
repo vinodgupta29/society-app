@@ -79,12 +79,14 @@ function parseFormBody(body = {}, existing = null) {
     });
   }
 
+  const unitType = oneLine(first(body.unitType)).toLowerCase() === 'shop' ? 'shop' : 'flat';
   const selfOccupiedRaw = oneLine(first(body.selfOccupied));
-  const wingRaw = oneLine(first(body.wing)).toUpperCase();
+  const wingRaw = unitType === 'shop' ? '' : oneLine(first(body.wing)).toUpperCase();
   const flatNumberRaw = oneLine(first(body.flatNumber)).toUpperCase();
-  const combinedFlatNo = wingRaw && flatNumberRaw ? `${wingRaw}-${flatNumberRaw}` : first(body.flatNo);
+  const combinedFlatNo = wingRaw && flatNumberRaw ? `${wingRaw}-${flatNumberRaw}` : (flatNumberRaw || first(body.flatNo));
 
   return {
+    unitType,
     wing: wingRaw,
     flatNumber: flatNumberRaw,
     flatNo: combinedFlatNo,
@@ -110,8 +112,9 @@ function parseFormBody(body = {}, existing = null) {
 function formFromMember(member) {
   const flatMatch = String(member.flat_no || '').trim().toUpperCase().match(/^([AB])[\s\-/]*(.+)$/);
   return {
-    wing: flatMatch ? flatMatch[1] : '',
-    flatNumber: flatMatch ? flatMatch[2].trim() : member.flat_no,
+    unitType: member.unit_type === 'shop' ? 'shop' : 'flat',
+    wing: member.unit_type === 'shop' ? '' : (flatMatch ? flatMatch[1] : ''),
+    flatNumber: member.unit_type === 'shop' ? member.flat_no : (flatMatch ? flatMatch[2].trim() : member.flat_no),
     flatNo: member.flat_no,
     carpetArea: member.carpet_area || '',
     selfOccupied: member.self_occupied ? '1' : '0',
@@ -149,6 +152,7 @@ function formFromMember(member) {
 
 function emptyForm() {
   return {
+    unitType: 'flat',
     wing: '',
     flatNumber: '',
     flatNo: '',
@@ -204,13 +208,17 @@ function validateMemberForm(form, uploads, existing = null) {
   const errors = {};
   const existingFamily = new Map((existing?.family || []).map((row) => [row.id, row]));
 
+  const unitType = oneLine(form.unitType).toLowerCase() === 'shop' ? 'shop' : 'flat';
+  const unitNumberLabel = unitType === 'shop' ? 'Shop number' : 'Flat number';
   const flatNo = normalizeFlatNo(form.flatNo);
   if (!flatNo) {
-    errors.flatNo = 'Flat number is required.';
+    errors.flatNo = `${unitNumberLabel} is required.`;
   } else if (flatNo.length > 20) {
-    errors.flatNo = 'Flat number must be 20 characters or fewer.';
+    errors.flatNo = `${unitNumberLabel} must be 20 characters or fewer.`;
   } else if (!/^[A-Z0-9][A-Z0-9\-/ ]*$/.test(flatNo)) {
-    errors.flatNo = 'Use letters, numbers, hyphens or slashes only (for example, A-101).';
+    errors.flatNo = unitType === 'shop'
+      ? 'Use letters, numbers, hyphens or slashes only (for example, Shop-1).'
+      : 'Use letters, numbers, hyphens or slashes only (for example, A-101).';
   }
 
   if (form.selfOccupied !== '1' && form.selfOccupied !== '0') {
@@ -378,6 +386,7 @@ function validateMemberForm(form, uploads, existing = null) {
   }
 
   const data = {
+    unit_type: unitType,
     flat_no: flatNo,
     carpet_area: carpetArea || null,
     self_occupied: form.selfOccupied === '1' ? 1 : 0,

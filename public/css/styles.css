@@ -7572,6 +7572,15 @@ ol {
   white-space: nowrap;
 }
 
+@media (max-width: 720px) {
+  .parking-action-label {
+    display: none;
+  }
+  .parking-table .col-actions .btn {
+    padding: 6px 8px;
+  }
+}
+
 .parking-flat-cell {
   display: flex;
   flex-direction: column;

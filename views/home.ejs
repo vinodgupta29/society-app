@@ -45,7 +45,7 @@
               <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-home"></use></svg>
             </span>
             <p>
-              A community of <strong><%= stats.households %> Flats</strong> and <strong><%= stats.residents %> residents</strong> in <%= society.locality %>.
+              A community of <strong><%= stats.flats %> Flats</strong>, <strong><%= stats.shops %> Shops</strong> and <strong><%= stats.residents %> residents</strong> in <%= society.locality %>.
             </p>
           </div>
         </div>
@@ -57,7 +57,7 @@
         <div class="stat">
           <span class="stat-icon stat-icon--green"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-home"></use></svg></span>
           <span class="stat-body">
-            <span class="stat-number"><%= stats.households %></span>
+            <span class="stat-number"><%= stats.flats %></span>
             <span class="stat-label">Registered Flats</span>
           </span>
         </div>
@@ -78,8 +78,8 @@
         <div class="stat">
           <span class="stat-icon stat-icon--sage"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-shield"></use></svg></span>
           <span class="stat-body">
-            <span class="stat-number"><%= stats.selfOccupied %></span>
-            <span class="stat-label">Self-occupied homes</span>
+            <span class="stat-number"><%= stats.shops %></span>
+            <span class="stat-label">Registered Shops</span>
           </span>
         </div>
       </div>
@@ -165,8 +165,12 @@
             <span class="glance-split-label">Rented homes</span>
           </div>
           <div>
-            <span class="glance-split-number"><%= stats.households %></span>
+            <span class="glance-split-number"><%= stats.flats %></span>
             <span class="glance-split-label">Flats</span>
+          </div>
+          <div>
+            <span class="glance-split-number"><%= stats.shops %></span>
+            <span class="glance-split-label">Shops</span>
           </div>
         </div>
       </aside>

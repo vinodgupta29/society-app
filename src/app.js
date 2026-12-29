@@ -43,19 +43,19 @@ const { buildQuery, paginationItems } = helpers;
 
 const FORM_COPY = {
   create: {
-    title: 'Add a Flat',
+    title: 'Add a Unit',
     kicker: 'Membership form',
-    lead: 'A few details about your flat helps the society keep its records accurate and its neighbours connected.',
+    lead: 'A few details about your flat or shop helps the society keep its records accurate and its neighbours connected.',
     submitLabel: 'Save membership details',
   },
   edit: {
     title: 'Edit membership details',
     kicker: 'Membership form',
-    lead: 'Update the flat record. Changes appear in the member directory as soon as you save.',
+    lead: 'Update the unit record. Changes appear in the member directory as soon as you save.',
     submitLabel: 'Save changes',
   },
   update: {
-    title: 'Update your Flat details',
+    title: 'Update your unit details',
     kicker: 'Self-service update',
     lead: 'Keep your contact, family and vehicle details current. Everything you change here is saved to the society register.',
     submitLabel: 'Save my details',
@@ -1039,6 +1039,7 @@ async function createApp(overrides = {}) {
       q: String(req.query.q || '').trim().slice(0, 80),
       wing: rawWing === 'A' || rawWing === 'B' ? rawWing : '',
       occupancy: ['self', 'rented'].includes(req.query.occupancy) ? req.query.occupancy : '',
+      unitType: ['flat', 'shop'].includes(req.query.unitType) ? req.query.unitType : '',
       blood: BLOOD_GROUPS.includes(req.query.blood) ? req.query.blood : '',
     };
     const view = req.query.view === 'list' ? 'list' : 'grid';

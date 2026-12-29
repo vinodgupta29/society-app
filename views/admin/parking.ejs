@@ -108,11 +108,6 @@
           </div>
 
           <label class="parking-toggle-check">
-            <input type="checkbox" name="nonOccupancy" value="1"<%= filters.nonOccupancyOnly ? ' checked' : '' %> data-parking-toggle>
-            <span>Non-occupancy only</span>
-          </label>
-
-          <label class="parking-toggle-check">
             <input type="checkbox" name="hasVehicles" value="1"<%= filters.hasVehiclesOnly ? ' checked' : '' %> data-parking-toggle>
             <span>Has vehicles only</span>
           </label>
@@ -137,8 +132,6 @@
                 <th scope="col">Flat</th>
                 <th scope="col" class="col-num">2W</th>
                 <th scope="col" class="col-num">4W</th>
-                <th scope="col">Non-occupancy</th>
-                <th scope="col" class="col-info">Info</th>
                 <th scope="col" class="col-actions">Update</th>
               </tr>
             </thead>
@@ -147,34 +140,21 @@
               <tr class="parking-row" data-parking-row="<%= row.id %>">
                 <td data-label="Flat">
                   <div class="parking-flat-cell">
-                    <a class="flat-pill" href="/members/<%= row.id %>"><%= row.flat_no %></a>
+                    <a class="flat-pill <%= row.non_occupancy ? 'flat-pill--rented' : 'flat-pill--self' %>" href="/members/<%= row.id %>" title="<%= row.non_occupancy ? 'Non-occupancy (Tenant)' : 'Self-occupied (Owner)' %>"><%= row.flat_no %></a>
                     <span class="parking-owner-name"><%= row.name %></span>
                   </div>
                 </td>
                 <td data-label="2W" class="col-num">
-                  <span class="parking-count<%= row.two_wheeler_count > 0 ? ' is-nonzero' : '' %>"><%= row.two_wheeler_count %></span>
-                </td>
-                <td data-label="4W" class="col-num">
-                  <span class="parking-count<%= row.four_wheeler_count > 0 ? ' is-nonzero' : '' %>"><%= row.four_wheeler_count %></span>
-                </td>
-                <td data-label="Non-occupancy">
-                  <span class="status-pill <%= row.non_occupancy ? 'status-pill--rented' : 'status-pill--self' %>">
-                    <span class="status-dot" aria-hidden="true"></span>
-                    <%= row.non_occupancy ? 'Yes' : 'No' %>
-                  </span>
-                </td>
-                <td data-label="Info" class="col-info">
                   <div class="info-tooltip-wrap" data-info-tooltip>
                     <button
-                      class="info-icon-btn"
+                      class="parking-count<%= row.two_wheeler_count > 0 ? ' is-nonzero' : '' %>"
                       type="button"
                       aria-expanded="false"
                       aria-controls="vehicle-tip-<%= row.id %>"
                       aria-label="Show vehicle numbers for flat <%= row.flat_no %>"
                       data-info-trigger
-                    >
-                      <svg class="icon icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><circle cx="12" cy="8" r="1" fill="currentColor" stroke="none"/></svg>
-                    </button>
+                      style="border: 0; cursor: pointer;"
+                    ><%= row.two_wheeler_count %></button>
                     <div class="info-tooltip" id="vehicle-tip-<%= row.id %>" role="dialog" aria-label="Vehicles for <%= row.flat_no %>" hidden data-info-panel>
                       <div class="info-tooltip-head">
                         <strong>Flat <%= row.flat_no %> vehicles</strong>
@@ -188,9 +168,6 @@
                         <li>
                           <span class="vehicle-type-code"><%= vehicle.type %></span>
                           <span class="info-tooltip-plate"><%= vehicle.number %></span>
-                          <% if (vehicle.model) { %>
-                          <span class="info-tooltip-model"><%= vehicle.model %></span>
-                          <% } %>
                         </li>
                         <% }) %>
                       </ul>
@@ -200,16 +177,20 @@
                     </div>
                   </div>
                 </td>
+                <td data-label="4W" class="col-num">
+                  <span class="parking-count<%= row.four_wheeler_count > 0 ? ' is-nonzero' : '' %>"><%= row.four_wheeler_count %></span>
+                </td>
                 <td data-label="Update" class="col-actions">
                   <button
                     class="btn btn-soft btn-sm"
                     type="button"
                     aria-expanded="false"
                     aria-controls="edit-vehicles-<%= row.id %>"
+                    aria-label="Edit vehicles"
                     data-edit-toggle="edit-vehicles-<%= row.id %>"
                   >
                     <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-edit"></use></svg>
-                    <span>Edit vehicles</span>
+                    <span class="parking-action-label">Edit vehicles</span>
                   </button>
                 </td>
               </tr>

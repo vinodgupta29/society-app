@@ -45,16 +45,23 @@ class MemberService {
 
   async getStats() {
     const members = await this.db.get(
-      `SELECT COUNT(*) AS households, COALESCE(SUM(self_occupied), 0) AS self_occupied FROM members`,
+      `SELECT COUNT(*) AS households,
+        COALESCE(SUM(self_occupied), 0) AS self_occupied,
+        COALESCE(SUM(CASE WHEN unit_type = 'shop' THEN 1 ELSE 0 END), 0) AS shops
+       FROM members`,
     );
     const family = await this.db.get('SELECT COUNT(*) AS count FROM family_members');
     const vehicles = await this.db.get('SELECT COUNT(*) AS count FROM vehicles');
 
     const households = Number(members.households);
+    const shops = Number(members.shops);
+    const flats = households - shops;
     const familyMembers = Number(family.count);
 
     return {
       households,
+      flats,
+      shops,
       familyMembers,
       residents: households + familyMembers,
       selfOccupied: Number(members.self_occupied),
@@ -66,7 +73,7 @@ class MemberService {
   /**
    * Paginated directory query. Filter values are always bound as parameters.
    */
-  async listMembers({ q = '', wing = '', occupancy = '', blood = '', page = 1, pageSize = 8 } = {}) {
+  async listMembers({ q = '', wing = '', occupancy = '', blood = '', unitType = '', page = 1, pageSize = 8 } = {}) {
     const conditions = [];
     const params = {};
 
@@ -111,6 +118,11 @@ class MemberService {
           WHERE f.member_id = m.id AND f.blood_group = :blood
         )
       )`);
+    }
+
+    if (unitType === 'flat' || unitType === 'shop') {
+      params.unitType = unitType;
+      conditions.push(`COALESCE(m.unit_type, 'flat') = :unitType`);
     }
 
     const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
@@ -272,8 +284,8 @@ class MemberService {
         const result = await tx.run(
           `INSERT INTO members (
             flat_no, carpet_area, self_occupied, photo, name, address, care_of, mobile, whatsapp,
-            email, occupation, dob, blood_group, society_role, update_token, created_at, updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            email, occupation, dob, blood_group, society_role, unit_type, update_token, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             normalizeFlatNo(data.flat_no),
             data.carpet_area || null,
@@ -289,6 +301,7 @@ class MemberService {
             data.dob || null,
             data.blood_group || null,
             data.societyRole || '',
+            data.unit_type || 'flat',
             updateToken,
             now,
             now,
@@ -314,7 +327,7 @@ class MemberService {
         const result = await tx.run(
           `UPDATE members SET
             flat_no = ?, carpet_area = ?, self_occupied = ?, photo = ?, name = ?, address = ?, care_of = ?,
-            mobile = ?, whatsapp = ?, email = ?, occupation = ?, dob = ?, blood_group = ?, society_role = ?,
+            mobile = ?, whatsapp = ?, email = ?, occupation = ?, dob = ?, blood_group = ?, society_role = ?, unit_type = ?,
             updated_at = ?
           WHERE id = ?`,
           [
@@ -332,6 +345,7 @@ class MemberService {
             data.dob || null,
             data.blood_group || null,
             data.societyRole || '',
+            data.unit_type || 'flat',
             now,
             numericId,
           ],
