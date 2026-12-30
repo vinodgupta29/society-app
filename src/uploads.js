@@ -130,9 +130,13 @@ function uploadFilePath(uploadDir, filename) {
 /**
  * Persist one in-memory image with an unguessable filename.
  */
-function writeUpload(uploadDir, file, prefix) {
-  fs.mkdirSync(uploadDir, { recursive: true });
+async function writeUpload(uploadDir, file, prefix, storage = null) {
   const filename = `${prefix}-${crypto.randomUUID()}.${file.ext}`;
+  if (storage && storage.isR2Enabled) {
+    await storage.putObject('photos', filename, file.buffer, file.mime || 'application/octet-stream');
+    return filename;
+  }
+  fs.mkdirSync(uploadDir, { recursive: true });
   fs.writeFileSync(uploadFilePath(uploadDir, filename), file.buffer, { flag: 'wx' });
   return filename;
 }
@@ -141,10 +145,16 @@ function writeUpload(uploadDir, file, prefix) {
  * Best-effort delete for replaced/removed images. Only basenames are accepted
  * so a database value can never point outside the uploads directory.
  */
-function removeStoredFile(uploadDir, filename) {
+function removeStoredFile(uploadDir, filename, storage = null) {
   if (!filename) return;
   const safeName = path.basename(String(filename));
   if (safeName !== String(filename)) return;
+  if (storage && storage.isR2Enabled) {
+    storage.deleteObject('photos', safeName).catch((error) => {
+      console.error(`Could not remove upload ${safeName}:`, error.message);
+    });
+    return;
+  }
   try {
     fs.unlinkSync(uploadFilePath(uploadDir, safeName));
   } catch (error) {

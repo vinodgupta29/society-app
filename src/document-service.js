@@ -128,10 +128,11 @@ function buildSimplePdf(title, lines = []) {
 }
 
 class DocumentService {
-  constructor(db, { documentDir }) {
+  constructor(db, { documentDir, storage = null }) {
     if (!documentDir) throw new Error('DocumentService requires a documentDir');
     this.db = db;
     this.documentDir = path.resolve(documentDir);
+    this.storage = storage;
   }
 
   _mapRow(row) {
@@ -217,9 +218,13 @@ class DocumentService {
     return resolved;
   }
 
-  _writeFile(buffer, ext) {
-    fs.mkdirSync(this.documentDir, { recursive: true });
+  async _writeFile(buffer, ext, mimeType = 'application/octet-stream') {
     const filename = `doc-${crypto.randomUUID()}.${ext}`;
+    if (this.storage && this.storage.isR2Enabled) {
+      await this.storage.putObject('society-docs', filename, buffer, mimeType);
+      return filename;
+    }
+    fs.mkdirSync(this.documentDir, { recursive: true });
     const target = path.join(this.documentDir, filename);
     fs.writeFileSync(target, buffer, { flag: 'wx' });
     return filename;
@@ -228,6 +233,12 @@ class DocumentService {
   _removeFile(filename) {
     const safeName = path.basename(String(filename || ''));
     if (!safeName || safeName !== String(filename)) return;
+    if (this.storage && this.storage.isR2Enabled) {
+      this.storage.deleteObject('society-docs', safeName).catch((error) => {
+        console.error(`Could not remove document ${safeName}:`, error.message);
+      });
+      return;
+    }
     try {
       fs.unlinkSync(path.join(this.documentDir, safeName));
     } catch (error) {
@@ -298,7 +309,7 @@ class DocumentService {
     }
 
     const now = new Date().toISOString();
-    const filename = this._writeFile(buffer, kind.ext);
+    const filename = await this._writeFile(buffer, kind.ext, kind.mimeType || 'application/octet-stream');
 
     try {
       if (existing) {
@@ -391,7 +402,7 @@ class DocumentService {
             'Sample document for the society website.',
             'Replace this copy with the official document from the society office.',
           ]);
-          const filename = this._writeFile(buffer, 'pdf');
+          const filename = await this._writeFile(buffer, 'pdf', 'application/pdf');
           createdFiles.push(filename);
           const timestamp = new Date(now - doc.daysAgo * day).toISOString();
           const publishedAt = timestamp.slice(0, 10);

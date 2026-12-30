@@ -39,6 +39,7 @@ const {
   MAX_VEHICLES,
 } = require('./constants');
 const { oneLine } = require('./normalize');
+const { createStorage } = require('./storage');
 const helpers = require('./view-helpers');
 const { buildQuery, paginationItems } = helpers;
 
@@ -103,7 +104,8 @@ async function createApp(overrides = {}) {
   const config = getConfig(overrides);
   const db = await initDatabase(config);
   const service = new MemberService(db);
-  const documents = new DocumentService(db, { documentDir: config.documentDir });
+  const storage = createStorage(config);
+  const documents = new DocumentService(db, { documentDir: config.documentDir, storage });
   const auth = new AuthService(db, { sessionTtlMs: config.auth.sessionTtlMs });
   const activity = new ActivityService(db);
   const app = express();
@@ -288,6 +290,18 @@ async function createApp(overrides = {}) {
       },
     }),
   );
+  app.get('/uploads/:filename', async (req, res, next) => {
+    if (!storage.isR2Enabled) return next();
+    const fileObj = await storage.getObjectBuffer('photos', req.params.filename);
+    if (!fileObj) return next();
+    res.setHeader('Content-Type', fileObj.contentType || 'application/octet-stream');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Disposition', 'inline');
+    if (config.isProduction) {
+      res.setHeader('Cache-Control', 'public, max-age=2592000');
+    }
+    return res.send(fileObj.buffer);
+  });
 
   // Member update, admin, and login pages carry personal or session details.
   // Keep them out of search engines and shared caches.
@@ -550,6 +564,12 @@ async function createApp(overrides = {}) {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Content-Disposition', contentDisposition(disposition, doc.original_name));
     res.setHeader('Cache-Control', 'private, no-store');
+
+    if (storage.isR2Enabled) {
+      const fileObj = await storage.getObjectBuffer('society-docs', doc.stored_name || doc.filename);
+      if (!fileObj) return next();
+      return res.send(fileObj.buffer);
+    }
 
     res.sendFile(filePath, (error) => {
       if (!error) return;
@@ -1293,21 +1313,21 @@ async function createApp(overrides = {}) {
     return renderMemberForm(res, { ...options, status: 422, hadUploads });
   }
 
-  function persistUploads(uploads, uploadDir) {
+  async function persistUploads(uploads, uploadDir) {
     const saved = { ownerPhoto: null, family: new Map(), created: [] };
     try {
       if (uploads.photo) {
-        saved.ownerPhoto = writeUpload(uploadDir, uploads.photo, 'owner');
+        saved.ownerPhoto = await writeUpload(uploadDir, uploads.photo, 'owner', storage);
         saved.created.push(saved.ownerPhoto);
       }
       for (const [rowIndex, file] of uploads.familyPhotos.entries()) {
-        const filename = writeUpload(uploadDir, file, 'family');
+        const filename = await writeUpload(uploadDir, file, 'family', storage);
         saved.family.set(rowIndex, filename);
         saved.created.push(filename);
       }
       return saved;
     } catch (error) {
-      saved.created.forEach((filename) => removeStoredFile(uploadDir, filename));
+      saved.created.forEach((filename) => removeStoredFile(uploadDir, filename, storage));
       throw error;
     }
   }
@@ -1367,7 +1387,7 @@ async function createApp(overrides = {}) {
 
     let saved;
     try {
-      saved = persistUploads(uploads, config.uploadDir);
+      saved = await persistUploads(uploads, config.uploadDir);
     } catch (error) {
       return next(error);
     }
@@ -1375,7 +1395,7 @@ async function createApp(overrides = {}) {
     try {
       const { data: finalData, obsolete } = finalizePhotos(data, saved, null);
       const id = await service.createMember(finalData);
-      obsolete.forEach((filename) => removeStoredFile(config.uploadDir, filename));
+      obsolete.forEach((filename) => removeStoredFile(config.uploadDir, filename, storage));
       await activity.log({
         user: req.user,
         action: 'MEMBER_CREATE',
@@ -1386,7 +1406,7 @@ async function createApp(overrides = {}) {
       });
       return res.redirect(303, `/members/${id}?created=1`);
     } catch (error) {
-      saved.created.forEach((filename) => removeStoredFile(config.uploadDir, filename));
+      saved.created.forEach((filename) => removeStoredFile(config.uploadDir, filename, storage));
       if (error instanceof DuplicateFlatError) {
         errors.flatNo = `Flat ${error.flatNo} is already registered. Open that household from the directory to update it instead.`;
         return renderFormError(res, { mode: 'create', form, errors, existing: null, hadUploads });
@@ -1467,8 +1487,7 @@ async function createApp(overrides = {}) {
       }
 
       const storedName = `${crypto.randomUUID()}${ext}`;
-      fs.mkdirSync(memberDocsDir, { recursive: true });
-      fs.writeFileSync(path.join(memberDocsDir, storedName), req.file.buffer);
+      await storage.putObject('member-docs', storedName, req.file.buffer, req.file.mimetype || 'application/octet-stream');
 
       await db.run(
         `INSERT INTO member_documents (member_id, title, file_name, stored_name, mime_type, file_size, uploaded_by, created_at)
@@ -1510,15 +1529,15 @@ async function createApp(overrides = {}) {
       [Number(req.params.docId), member.id],
     );
     if (!doc) return next();
-    const filePath = path.join(memberDocsDir, path.basename(doc.stored_name));
-    if (!fs.existsSync(filePath)) return next();
+    const fileObj = await storage.getObjectBuffer('member-docs', doc.stored_name);
+    if (!fileObj) return next();
 
     const isInline = req.query.download !== '1' && /^(application\/pdf|image\/)/.test(doc.mime_type || '');
-    res.setHeader('Content-Type', doc.mime_type || 'application/octet-stream');
+    res.setHeader('Content-Type', doc.mime_type || fileObj.contentType || 'application/octet-stream');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Content-Disposition', contentDisposition(isInline ? 'inline' : 'attachment', doc.file_name));
     res.setHeader('Cache-Control', 'private, no-store');
-    return res.sendFile(filePath);
+    return res.send(fileObj.buffer);
   });
 
   app.post('/members/:id/documents/:docId/delete', requireAuth, async (req, res, next) => {
@@ -1533,12 +1552,7 @@ async function createApp(overrides = {}) {
       [Number(req.params.docId), member.id],
     );
     if (!doc) return next();
-    const filePath = path.join(memberDocsDir, path.basename(doc.stored_name));
-    try {
-      if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
-    } catch {
-      // Ignore missing file on disk
-    }
+    await storage.deleteObject('member-docs', doc.stored_name);
     await db.run('DELETE FROM member_documents WHERE id = ? AND member_id = ?', [doc.id, member.id]);
     await activity.log({
       user: req.user,
@@ -1597,7 +1611,7 @@ async function createApp(overrides = {}) {
 
     let saved;
     try {
-      saved = persistUploads(uploads, config.uploadDir);
+      saved = await persistUploads(uploads, config.uploadDir);
     } catch (error) {
       return next(error);
     }
@@ -1606,10 +1620,10 @@ async function createApp(overrides = {}) {
       const { data: finalData, obsolete } = finalizePhotos(data, saved, existing);
       const updated = await service.updateMember(existing.id, finalData);
       if (!updated) {
-        saved.created.forEach((filename) => removeStoredFile(config.uploadDir, filename));
+        saved.created.forEach((filename) => removeStoredFile(config.uploadDir, filename, storage));
         return next();
       }
-      obsolete.forEach((filename) => removeStoredFile(config.uploadDir, filename));
+      obsolete.forEach((filename) => removeStoredFile(config.uploadDir, filename, storage));
       await activity.log({
         user: req.user,
         action: 'MEMBER_UPDATE',
@@ -1620,7 +1634,7 @@ async function createApp(overrides = {}) {
       });
       return res.redirect(303, `/members/${existing.id}?updated=1`);
     } catch (error) {
-      saved.created.forEach((filename) => removeStoredFile(config.uploadDir, filename));
+      saved.created.forEach((filename) => removeStoredFile(config.uploadDir, filename, storage));
       if (error instanceof DuplicateFlatError) {
         errors.flatNo = `Flat ${error.flatNo} already has a membership record. Use a different flat number.`;
         return renderFormError(res, { mode: 'edit', form, errors, existing, hadUploads });
@@ -1644,7 +1658,7 @@ async function createApp(overrides = {}) {
     for (const id of ids) {
       const removed = await service.deleteMember(id);
       if (!removed) continue;
-      removed.photos.forEach((filename) => removeStoredFile(config.uploadDir, filename));
+      removed.photos.forEach((filename) => removeStoredFile(config.uploadDir, filename, storage));
       deletedCount += 1;
       deletedFlats.push(removed.member.flat_no);
     }
@@ -1667,7 +1681,7 @@ async function createApp(overrides = {}) {
     const removed = await service.deleteMember(req.params.id);
     if (!removed) return next();
 
-    removed.photos.forEach((filename) => removeStoredFile(config.uploadDir, filename));
+    removed.photos.forEach((filename) => removeStoredFile(config.uploadDir, filename, storage));
 
     await activity.log({
       user: req.user,
@@ -1771,7 +1785,7 @@ async function createApp(overrides = {}) {
 
     let saved;
     try {
-      saved = persistUploads(uploads, config.uploadDir);
+      saved = await persistUploads(uploads, config.uploadDir);
     } catch (error) {
       return next(error);
     }
@@ -1780,10 +1794,10 @@ async function createApp(overrides = {}) {
       const { data: finalData, obsolete } = finalizePhotos(data, saved, existing);
       const updated = await service.updateMember(existing.id, finalData);
       if (!updated) {
-        saved.created.forEach((filename) => removeStoredFile(config.uploadDir, filename));
+        saved.created.forEach((filename) => removeStoredFile(config.uploadDir, filename, storage));
         return next();
       }
-      obsolete.forEach((filename) => removeStoredFile(config.uploadDir, filename));
+      obsolete.forEach((filename) => removeStoredFile(config.uploadDir, filename, storage));
       await activity.log({
         user: req.user,
         action: 'MEMBER_UPDATE',
@@ -1794,7 +1808,7 @@ async function createApp(overrides = {}) {
       });
       return res.redirect(303, `/members/${existing.id}?updated=1`);
     } catch (error) {
-      saved.created.forEach((filename) => removeStoredFile(config.uploadDir, filename));
+      saved.created.forEach((filename) => removeStoredFile(config.uploadDir, filename, storage));
       if (error instanceof DuplicateFlatError) {
         errors.flatNo = `Flat ${error.flatNo} already has a membership record. Check the flat number or contact the society office.`;
         return renderFormError(res, { mode: 'update', form, errors, existing, hadUploads });

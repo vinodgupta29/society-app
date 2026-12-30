@@ -34,6 +34,12 @@ function getConfig(overrides = {}) {
     tursoAuthToken: env.TURSO_AUTH_TOKEN ? String(env.TURSO_AUTH_TOKEN).trim() : '',
     uploadDir: env.UPLOAD_DIR || path.join(ROOT_DIR, 'data', 'uploads'),
     documentDir: env.DOCUMENT_DIR || path.join(ROOT_DIR, 'data', 'documents'),
+    r2: {
+      accountId: env.R2_ACCOUNT_ID ? String(env.R2_ACCOUNT_ID).trim() : '',
+      accessKeyId: env.R2_ACCESS_KEY_ID ? String(env.R2_ACCESS_KEY_ID).trim() : '',
+      secretAccessKey: env.R2_SECRET_ACCESS_KEY ? String(env.R2_SECRET_ACCESS_KEY).trim() : '',
+      bucket: env.R2_BUCKET ? String(env.R2_BUCKET).trim() : '',
+    },
     seedDemo: env.SEED_DEMO !== 'false',
     isProduction: env.NODE_ENV === 'production',
     pageSize: 8,
