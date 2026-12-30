@@ -737,6 +737,14 @@
     const rawHref = link.getAttribute('href') || '';
     if (!rawHref || rawHref.startsWith('#') || rawHref.startsWith('mailto:') || rawHref.startsWith('tel:') || rawHref.startsWith('javascript:')) return;
     if (rawHref.includes('/export') || rawHref.includes('/download')) return;
+    try {
+      const targetUrl = new URL(link.href, window.location.href);
+      if (targetUrl.origin === window.location.origin && targetUrl.pathname === window.location.pathname && targetUrl.search === window.location.search && targetUrl.hash) {
+        return;
+      }
+    } catch {
+      // ignore malformed URL
+    }
     if (navLoaderTimer) window.clearTimeout(navLoaderTimer);
     navLoaderTimer = window.setTimeout(() => showLoader('Loading…'), 180);
   });
@@ -750,6 +758,58 @@
       hideLoader();
     }
   };
+
+  // -------------------------------------------------------------------------
+  // Notification bell: mark individual notices read (1 by 1) & mark all read
+  // -------------------------------------------------------------------------
+  function updateNotifBadge(count) {
+    const badge = document.querySelector('[data-notif-badge]');
+    if (!badge) return;
+    const n = Math.max(0, Number(count) || 0);
+    badge.textContent = String(n);
+    badge.hidden = n === 0;
+  }
+
+  document.addEventListener('click', async (event) => {
+    const item = event.target instanceof Element ? event.target.closest('[data-notif-item]') : null;
+    if (item) {
+      const noticeId = item.getAttribute('data-notif-item');
+      if (noticeId && item.classList.contains('is-unread')) {
+        item.classList.remove('is-unread');
+        try {
+          const res = await fetch(`/notices/${encodeURIComponent(noticeId)}/read`, {
+            method: 'POST',
+            headers: { 'X-Requested-With': 'fetch' },
+            credentials: 'same-origin',
+          });
+          if (res.ok) {
+            const data = await res.json();
+            updateNotifBadge(data.unreadCount);
+          }
+        } catch {
+          // ignore network error
+        }
+      }
+      return;
+    }
+
+    const markAll = event.target instanceof Element ? event.target.closest('[data-notif-mark-all]') : null;
+    if (markAll) {
+      try {
+        const res = await fetch('/notices/read-all', {
+          method: 'POST',
+          headers: { 'X-Requested-With': 'fetch' },
+          credentials: 'same-origin',
+        });
+        if (res.ok) {
+          document.querySelectorAll('[data-notif-item].is-unread').forEach((el) => el.classList.remove('is-unread'));
+          updateNotifBadge(0);
+        }
+      } catch {
+        // ignore network error
+      }
+    }
+  });
 
   window.addEventListener('pageshow', hideLoader);
   window.addEventListener('pagehide', hideLoader);

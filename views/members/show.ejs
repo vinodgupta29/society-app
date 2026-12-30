@@ -349,7 +349,7 @@
                 <h2 id="documents-title">Unit documents</h2>
                 <p>Agreement copy, Share Certificate, NOC, and other unit records.</p>
               </div>
-              <span class="panel-count"><%= (typeof memberDocuments !== 'undefined' && memberDocuments) ? memberDocuments.length : 0 %></span>
+              <span class="meta-chip" style="flex: none; align-self: center;"><%= (typeof memberDocuments !== 'undefined' && memberDocuments) ? memberDocuments.length : 0 %></span>
             </header>
 
             <% const docsList = (typeof memberDocuments !== 'undefined' && memberDocuments) ? memberDocuments : []; %>

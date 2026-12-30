@@ -60,6 +60,24 @@ const SCHEMA = `
 
   CREATE INDEX IF NOT EXISTS idx_vehicles_member_position ON vehicles(member_id, position);
 
+  CREATE TABLE IF NOT EXISTS notices (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    type TEXT NOT NULL DEFAULT 'Notice',
+    title TEXT NOT NULL,
+    body TEXT NOT NULL,
+    created_by TEXT,
+    created_at TEXT NOT NULL
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_notices_created ON notices(created_at DESC, id DESC);
+
+  CREATE TABLE IF NOT EXISTS notice_reads (
+    user_id INTEGER NOT NULL,
+    notice_id INTEGER NOT NULL REFERENCES notices(id) ON DELETE CASCADE,
+    read_at TEXT NOT NULL,
+    PRIMARY KEY (user_id, notice_id)
+  );
+
   CREATE TABLE IF NOT EXISTS member_documents (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     member_id INTEGER NOT NULL REFERENCES members(id) ON DELETE CASCADE,

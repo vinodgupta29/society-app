@@ -28,10 +28,17 @@
             <strong>Published by the office</strong>
             <span>Need a certified copy or a document you don’t see? Write to the society office.</span>
           </div>
+          <% if (isCommittee) { %>
+          <a class="btn btn-gold btn-sm" href="/admin/settings/config">
+            Upload document
+            <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-upload"></use></svg>
+          </a>
+          <% } else { %>
           <a class="btn btn-gold btn-sm" href="mailto:<%= society.email %>">
             Email office
             <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-arrow-right"></use></svg>
           </a>
+          <% } %>
         </aside>
       </div>
     </div>

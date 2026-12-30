@@ -41,7 +41,7 @@
           <a class="nav-link<%= activeNav === 'home' ? ' is-current' : '' %>" href="/"<%- activeNav === 'home' ? ' aria-current="page"' : '' %>>Home</a>
         </li>
         <li class="has-submenu" data-submenu>
-          <button class="nav-link submenu-toggle<%= activeNav === 'documents' ? ' is-current' : '' %>" type="button" aria-expanded="false" aria-controls="submenu-society">
+          <button class="nav-link submenu-toggle<%= activeNav === 'notices' ? ' is-current' : '' %>" type="button" aria-expanded="false" aria-controls="submenu-society">
             Society
             <svg class="icon icon--sm submenu-chevron" aria-hidden="true"><use href="/icons.svg#i-chevron-down"></use></svg>
           </button>
@@ -58,15 +58,22 @@
                 <span><span class="submenu-title">At a glance</span><span class="submenu-desc">Office hours, contact and location</span></span>
               </a>
             </li>
-            <% if (isAuthenticated) { %>
+          </ul>
+        </li>
+        <% if (isAuthenticated) { %>
+        <li class="has-submenu" data-submenu>
+          <button class="nav-link submenu-toggle<%= ['documents', 'complaints'].includes(activeNav) ? ' is-current' : '' %>" type="button" aria-expanded="false" aria-controls="submenu-resources">
+            Resources
+            <svg class="icon icon--sm submenu-chevron" aria-hidden="true"><use href="/icons.svg#i-chevron-down"></use></svg>
+          </button>
+          <ul class="submenu" id="submenu-resources">
             <li>
               <a href="/documents">
                 <span class="submenu-icon"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-file-text"></use></svg></span>
                 <span><span class="submenu-title">Society documents</span><span class="submenu-desc">View and download official records</span></span>
               </a>
             </li>
-            <% } %>
-            <% if (isAuthenticated && !isAdmin) { %>
+            <% if (!isAdmin) { %>
             <li>
               <a href="/complaints">
                 <span class="submenu-icon"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-mail"></use></svg></span>
@@ -76,6 +83,7 @@
             <% } %>
           </ul>
         </li>
+        <% } %>
         <% if (isAuthenticated) { %>
         <li class="has-submenu" data-submenu>
           <button class="nav-link submenu-toggle<%= ['members', 'update', 'import-export'].includes(activeNav) ? ' is-current' : '' %>" type="button" aria-expanded="false" aria-controls="submenu-members">
@@ -89,20 +97,6 @@
                 <span><span class="submenu-title">Member directory</span><span class="submenu-desc">Browse registered Units</span></span>
               </a>
             </li>
-            <% if (!isAdmin) { %>
-            <li>
-              <a href="/update">
-                <span class="submenu-icon"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-edit"></use></svg></span>
-                <span><span class="submenu-title">Update your details</span><span class="submenu-desc"><%= currentUser.flatNo ? `Update Flat ${currentUser.flatNo}` : 'Keep your family record current' %></span></span>
-              </a>
-            </li>
-            <li>
-              <a href="/change-password">
-                <span class="submenu-icon"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-key"></use></svg></span>
-                <span><span class="submenu-title">Change password</span><span class="submenu-desc">Update your resident login password</span></span>
-              </a>
-            </li>
-            <% } %>
             <% if (isAdmin) { %>
             <li>
               <a href="/members/new">
@@ -146,16 +140,69 @@
 
       <div class="nav-auth">
         <% if (isAuthenticated) { %>
-        <span class="nav-role-badge nav-role-badge--<%= currentUser.role %>" title="Signed in as <%= currentUser.username %>">
-          <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#<%= isAdmin ? 'i-shield' : 'i-user' %>"></use></svg>
-          <span><%= isAdmin ? 'Admin' : (currentUser.flatNo ? `Resident · ${currentUser.flatNo}` : 'Resident') %></span>
-        </span>
-        <form class="nav-logout-form" method="post" action="/logout">
-          <button class="btn btn-ghost btn-sm nav-logout-btn" type="submit">
-            <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-log-out"></use></svg>
-            <span>Logout</span>
+        <div class="has-submenu notif-menu" data-submenu style="position: relative;">
+          <button class="notif-bell-btn submenu-toggle" type="button" aria-expanded="false" aria-controls="submenu-notices" aria-label="Notifications">
+            <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-bell"></use></svg>
+            <span class="notif-badge" data-notif-badge<%= (typeof unreadNoticeCount !== 'undefined' && unreadNoticeCount > 0) ? '' : ' hidden' %>><%= typeof unreadNoticeCount !== 'undefined' ? unreadNoticeCount : 0 %></span>
           </button>
-        </form>
+          <div class="submenu notif-panel" id="submenu-notices">
+            <div class="notif-panel-head">
+              <strong>Notices &amp; Circulars</strong>
+              <button class="notif-mark-all" type="button" data-notif-mark-all>Mark all read</button>
+            </div>
+            <div class="notif-list">
+              <% const headerNotices = (typeof recentNotices !== 'undefined' && recentNotices) ? recentNotices : []; %>
+              <% if (headerNotices.length > 0) { %>
+              <% headerNotices.forEach((n) => { %>
+              <button type="button" class="notif-item<%= n.is_read ? '' : ' is-unread' %>" data-notif-item="<%= n.id %>">
+                <span class="notif-item-dot" aria-hidden="true"></span>
+                <span class="notif-item-body">
+                  <span class="notif-item-title"><%= n.title %></span>
+                  <span class="notif-item-meta"><%= n.type %> · <%= new Date(n.created_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }) %></span>
+                  <span class="notif-item-text"><%= n.body.length > 90 ? n.body.slice(0, 90) + '…' : n.body %></span>
+                </span>
+              </button>
+              <% }) %>
+              <% } else { %>
+              <p class="notif-empty">No notices or circulars yet.</p>
+              <% } %>
+            </div>
+            <div class="notif-panel-foot">
+              <a href="/notices">View all notices &amp; circulars</a>
+            </div>
+          </div>
+        </div>
+        <div class="has-submenu" data-submenu style="position: relative;">
+          <button class="nav-role-badge nav-role-badge--<%= currentUser.role %> submenu-toggle" type="button" aria-expanded="false" aria-controls="submenu-account" title="Signed in as <%= currentUser.username %>" style="border: 0; cursor: pointer;">
+            <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#<%= isAdmin ? 'i-shield' : 'i-user' %>"></use></svg>
+            <span><%= isAdmin ? 'Admin' : (currentUser.flatNo ? `Resident · ${currentUser.flatNo}` : 'Resident') %></span>
+            <svg class="icon icon--sm submenu-chevron" aria-hidden="true"><use href="/icons.svg#i-chevron-down"></use></svg>
+          </button>
+          <ul class="submenu" id="submenu-account" style="left: auto; right: 0;">
+            <% if (!isAdmin) { %>
+            <li>
+              <a href="/update">
+                <span class="submenu-icon"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-edit"></use></svg></span>
+                <span><span class="submenu-title">Update your details</span><span class="submenu-desc">Keep your unit record current</span></span>
+              </a>
+            </li>
+            <% } %>
+            <li>
+              <a href="/change-password">
+                <span class="submenu-icon"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-key"></use></svg></span>
+                <span><span class="submenu-title">Change password</span><span class="submenu-desc">Update your login password</span></span>
+              </a>
+            </li>
+            <li>
+              <form method="post" action="/logout" style="margin: 0;">
+                <button type="submit" style="width: 100%; display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 0; background: transparent; cursor: pointer; text-align: left; border-radius: 10px; color: inherit; font: inherit;">
+                  <span class="submenu-icon"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-log-out"></use></svg></span>
+                  <span><span class="submenu-title">Logout</span><span class="submenu-desc">Sign out of your account</span></span>
+                </button>
+              </form>
+            </li>
+          </ul>
+        </div>
         <% } else { %>
         <a class="btn btn-primary btn-sm nav-login-btn" href="/login"<%- activeNav === 'login' ? ' aria-current="page"' : '' %>>
           <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-log-in"></use></svg>

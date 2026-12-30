@@ -137,6 +137,13 @@
             </div>
           </div>
 
+          <div class="filter-field" style="display: flex; align-items: flex-end; padding-bottom: 6px;">
+            <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--ink); cursor: pointer; white-space: nowrap;">
+              <input type="checkbox" name="committeeOnly" value="1"<%= filters.committeeOnly ? ' checked' : '' %> data-auto-submit>
+              <span>Show Committee body</span>
+            </label>
+          </div>
+
           <div class="filter-actions">
             <a class="filter-clear" href="/members" data-clear-filters<%= hasFilters ? '' : ' hidden' %>>Clear</a>
           </div>

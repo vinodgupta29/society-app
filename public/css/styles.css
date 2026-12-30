@@ -7567,6 +7567,232 @@ ol {
   text-align: center;
 }
 
+.notif-bell-btn {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: var(--paper);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.notif-bell-btn:hover {
+  background: var(--cream);
+}
+
+.notif-badge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #b91c1c;
+  color: #fff;
+  font-size: 10.5px;
+  font-weight: 800;
+  line-height: 18px;
+  text-align: center;
+}
+
+#submenu-account {
+  position: absolute !important;
+  top: calc(100% + 10px) !important;
+  left: auto !important;
+  right: 0 !important;
+  min-width: 240px !important;
+  transform: none !important;
+  z-index: 60 !important;
+}
+
+.notif-panel {
+  position: absolute !important;
+  top: calc(100% + 10px) !important;
+  left: auto !important;
+  right: 0 !important;
+  width: min(340px, 90vw) !important;
+  min-width: 300px !important;
+  padding: 0 !important;
+  overflow: hidden;
+  z-index: 60 !important;
+  transform: none !important;
+}
+
+.notif-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+
+.notif-mark-all {
+  border: 0;
+  background: transparent;
+  color: var(--forest);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.notif-list {
+  max-height: 300px;
+  overflow-y: auto;
+}
+
+.notif-item {
+  width: 100%;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 14px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
+}
+
+.notif-item:hover {
+  background: rgba(250, 245, 234, 0.7);
+}
+
+.notif-item.is-unread {
+  background: rgba(185, 28, 28, 0.05);
+}
+
+.notif-item-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-top: 6px;
+  border-radius: 50%;
+  background: transparent;
+}
+
+.notif-item.is-unread .notif-item-dot {
+  background: #b91c1c;
+}
+
+.notif-item-body {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.notif-item-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.notif-item-meta {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.notif-item-text {
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+
+.notif-empty {
+  padding: 20px 14px;
+  margin: 0;
+  text-align: center;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.notif-panel-foot {
+  padding: 10px 14px;
+  text-align: center;
+  background: rgba(250, 245, 234, 0.5);
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+@media (max-width: 720px) {
+  .nav-auth {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+  }
+
+  .notif-menu,
+  .nav-auth .has-submenu {
+    width: 100%;
+  }
+
+  .notif-panel,
+  #submenu-account {
+    position: static !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    margin-top: 8px !important;
+    box-shadow: none !important;
+    border: 1px solid var(--line) !important;
+  }
+
+  .member-card-title-row {
+    flex-wrap: wrap;
+    gap: 6px 8px;
+  }
+
+  .member-card-title-row h3 {
+    overflow-wrap: anywhere;
+  }
+
+  .member-card-footer {
+    flex-wrap: wrap;
+    gap: 6px 12px;
+  }
+
+  .profile-identity {
+    flex-wrap: wrap;
+    gap: 14px;
+  }
+
+  .profile-hero-actions .btn {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+
+  .field-grid {
+    grid-template-columns: 1fr !important;
+  }
+
+  input[type="file"] {
+    max-width: 100%;
+    width: 100%;
+  }
+
+  .form-actions {
+    flex-direction: column-reverse;
+    align-items: stretch !important;
+  }
+
+  .form-actions .btn {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .form-required-note {
+    text-align: left !important;
+  }
+}
+
 .app-loader {
   position: fixed;
   inset: 0;

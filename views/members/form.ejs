@@ -614,14 +614,14 @@
           </section>
           <% } %>
 
-          <div class="form-actions" style="margin-top: 24px;">
+          <div class="form-actions" style="margin-top: 24px; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 12px;">
             <a class="btn btn-ghost" href="<%= cancelUrl %>">Cancel</a>
             <button class="btn btn-primary btn-lg" type="submit" form="member-form">
               <span data-submit-label><%= copy.submitLabel %></span>
               <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-arrow-right"></use></svg>
             </button>
           </div>
-          <p class="form-required-note"><span class="req" aria-hidden="true">*</span> Required fields. Photos are optional, and you can update everything again later.</p>
+          <p class="form-required-note" style="clear: both; margin-top: 12px; margin-bottom: 0; text-align: right;"><span class="req" aria-hidden="true">*</span> Required fields. Photos are optional, and you can update everything again later.</p>
         </div>
 
         <aside class="form-aside" aria-label="Form help">

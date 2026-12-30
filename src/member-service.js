@@ -73,7 +73,7 @@ class MemberService {
   /**
    * Paginated directory query. Filter values are always bound as parameters.
    */
-  async listMembers({ q = '', wing = '', occupancy = '', blood = '', unitType = '', page = 1, pageSize = 8 } = {}) {
+  async listMembers({ q = '', wing = '', occupancy = '', blood = '', unitType = '', committeeOnly = false, page = 1, pageSize = 8 } = {}) {
     const conditions = [];
     const params = {};
 
@@ -125,6 +125,20 @@ class MemberService {
       conditions.push(`COALESCE(m.unit_type, 'flat') = :unitType`);
     }
 
+    if (committeeOnly) {
+      conditions.push(`m.society_role IN ('Chairman', 'Secretary', 'Treasurer', 'Committee Member')`);
+    }
+
+    const orderBy = committeeOnly
+      ? `ORDER BY CASE m.society_role
+          WHEN 'Chairman' THEN 1
+          WHEN 'Secretary' THEN 2
+          WHEN 'Treasurer' THEN 3
+          WHEN 'Committee Member' THEN 4
+          ELSE 5
+        END ASC, m.flat_no COLLATE NOCASE ASC, m.id ASC`
+      : `ORDER BY m.flat_no COLLATE NOCASE ASC, m.id ASC`;
+
     const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
 
     const countRow = await this.db.get(`SELECT COUNT(*) AS total FROM members m ${where}`, params);
@@ -141,7 +155,7 @@ class MemberService {
         (SELECT COUNT(*) FROM vehicles v WHERE v.member_id = m.id AND v.type = '4W') AS four_wheeler_count
       FROM members m
       ${where}
-      ORDER BY m.flat_no COLLATE NOCASE ASC, m.id ASC
+      ${orderBy}
       LIMIT :limit OFFSET :offset`,
       { ...params, limit: pageSize, offset },
     );

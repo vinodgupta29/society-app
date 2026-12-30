@@ -1,0 +1,107 @@
+<%- include('partials/head') %>
+<%- include('partials/header', { activeNav: 'notices' }) %>
+
+<main id="main">
+  <section class="page-hero page-hero--update">
+    <span class="page-hero-glow" aria-hidden="true"></span>
+    <svg class="page-hero-watermark" aria-hidden="true"><use href="/icons.svg#i-bell"></use></svg>
+    <div class="container">
+      <nav class="breadcrumbs breadcrumbs--light" aria-label="Breadcrumb">
+        <ol>
+          <li><a href="/">Home</a></li>
+          <li aria-current="page">Notices &amp; Circulars</li>
+        </ol>
+      </nav>
+      <div class="page-hero-copy page-hero-copy--narrow">
+        <p class="eyebrow eyebrow--light">Society updates</p>
+        <h1>Notices &amp; Circulars</h1>
+        <p>Official announcements, circulars, and news from <%= society.name %>.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="lookup-body">
+    <div class="container" style="max-width: 820px; display: grid; gap: 20px;">
+      <% if (errorMessage) { %>
+      <div class="alert alert--error" role="alert">
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-alert-circle"></use></svg>
+        <div><strong><%= errorMessage %></strong></div>
+      </div>
+      <% } %>
+      <% if (noticeMsg) { %>
+      <div class="alert alert--success" role="status">
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-check-circle"></use></svg>
+        <div><strong><%= noticeMsg %></strong></div>
+      </div>
+      <% } %>
+
+      <% if (isCommittee) { %>
+      <section class="panel" aria-labelledby="add-notice-title">
+        <header class="panel-head">
+          <div>
+            <h2 id="add-notice-title">Post a notice or circular</h2>
+            <p>Visible to all registered residents.</p>
+          </div>
+        </header>
+        <form method="post" action="/notices" style="display: grid; gap: 14px;">
+          <div class="field-grid">
+            <div class="field">
+              <label class="field-label" for="noticeType">Type</label>
+              <span class="select-wrap">
+                <select id="noticeType" name="type">
+                  <option value="Notice">Notice</option>
+                  <option value="Circular">Circular</option>
+                  <option value="News">News</option>
+                </select>
+                <svg class="icon icon--sm select-chevron" aria-hidden="true"><use href="/icons.svg#i-chevron-down"></use></svg>
+              </span>
+            </div>
+            <div class="field">
+              <label class="field-label" for="noticeTitle">Title <span class="req" aria-hidden="true">*</span></label>
+              <input id="noticeTitle" name="title" type="text" maxlength="140" placeholder="e.g. Water tank cleaning on Sunday" required>
+            </div>
+          </div>
+          <div class="field">
+            <label class="field-label" for="noticeBody">Details <span class="req" aria-hidden="true">*</span></label>
+            <textarea id="noticeBody" name="body" rows="4" maxlength="4000" placeholder="Write the full notice or circular details here…" required></textarea>
+          </div>
+          <div style="display: flex; justify-content: flex-end;">
+            <button class="btn btn-primary btn-sm" type="submit">Publish</button>
+          </div>
+        </form>
+      </section>
+      <% } %>
+
+      <section style="display: grid; gap: 14px;" aria-label="Published notices and circulars">
+        <% if (notices && notices.length > 0) { %>
+        <% notices.forEach((item) => { %>
+        <article class="panel" style="display: grid; gap: 10px;">
+          <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;">
+            <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+              <span class="status-pill <%= item.type === 'Circular' ? 'status-pill--role' : item.type === 'News' ? 'status-pill--self' : 'status-pill--rented' %>"><%= item.type %></span>
+              <strong style="font-size: 16px; color: var(--ink);"><%= item.title %></strong>
+            </div>
+            <% if (isCommittee) { %>
+            <form method="post" action="/notices/<%= item.id %>/delete" data-confirm="Delete “<%= item.title %>” permanently?">
+              <button class="btn btn-ghost btn-xs" type="submit" style="color: #991b1b;">Delete</button>
+            </form>
+            <% } %>
+          </div>
+          <p style="margin: 0; white-space: pre-wrap; color: var(--ink-soft); line-height: 1.55;"><%= item.body %></p>
+          <div style="font-size: 12px; color: var(--muted);">
+            Posted by <%= item.created_by || 'Committee' %> · <%= new Date(item.created_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) %>
+          </div>
+        </article>
+        <% }) %>
+        <% } else { %>
+        <div class="panel" style="text-align: center; padding: 32px 20px; color: var(--muted);">
+          No notices or circulars have been published yet.
+        </div>
+        <% } %>
+      </section>
+    </div>
+  </section>
+</main>
+
+<%- include('partials/footer') %>
+<%- include('partials/foot') %>

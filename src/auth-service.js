@@ -71,6 +71,7 @@ class AuthService {
       displayName: row.display_name,
       memberId: row.member_id ? Number(row.member_id) : null,
       flatNo: row.flat_no || null,
+      societyRole: row.society_role || '',
     };
   }
 
@@ -128,7 +129,7 @@ class AuthService {
     if (!cleanUser || !rawPass) return null;
 
     const row = await this.db.get(
-      `SELECT u.*, m.flat_no
+      `SELECT u.*, m.flat_no, m.society_role
        FROM users u
        LEFT JOIN members m ON m.id = u.member_id
        WHERE u.username = ? COLLATE NOCASE`,
@@ -210,7 +211,7 @@ class AuthService {
     if (!token || typeof token !== 'string' || token.length < 20) return null;
     const tokenHash = hashSessionToken(token);
     const row = await this.db.get(
-      `SELECT s.expires_at, u.id, u.username, u.role, u.display_name, u.member_id, m.flat_no
+      `SELECT s.expires_at, u.id, u.username, u.role, u.display_name, u.member_id, m.flat_no, m.society_role
        FROM sessions s
        INNER JOIN users u ON u.id = s.user_id
        LEFT JOIN members m ON m.id = u.member_id

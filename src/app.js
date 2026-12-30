@@ -171,7 +171,31 @@ async function createApp(overrides = {}) {
     res.locals.currentUser = req.user || null;
     res.locals.isAuthenticated = Boolean(req.user);
     res.locals.isAdmin = Boolean(req.user && req.user.role === 'admin');
+    res.locals.isCommittee = Boolean(
+      req.user &&
+      (req.user.role === 'admin' ||
+        ['Chairman', 'Secretary', 'Treasurer', 'Committee Member'].includes(req.user.societyRole)),
+    );
     res.locals.isResident = Boolean(req.user && req.user.role === 'resident');
+  }
+
+  function isCommitteeUser(user) {
+    return Boolean(
+      user &&
+      (user.role === 'admin' ||
+        ['Chairman', 'Secretary', 'Treasurer', 'Committee Member'].includes(user.societyRole)),
+    );
+  }
+
+  function requireCommittee(req, res, next) {
+    if (!req.user) {
+      const nextUrl = isSafeRedirectPath(req.originalUrl) ? req.originalUrl : '/';
+      return res.redirect(303, `/login?next=${encodeURIComponent(nextUrl)}`);
+    }
+    if (!isCommitteeUser(req.user)) {
+      return res.status(403).send('Committee or admin access required.');
+    }
+    return next();
   }
 
   app.use(async (req, res, next) => {
@@ -179,6 +203,29 @@ async function createApp(overrides = {}) {
     req.sessionToken = cookies[config.auth.cookieName] || null;
     req.user = req.sessionToken ? await auth.getSessionUser(req.sessionToken) : null;
     attachLocals(req, res);
+    if (req.user) {
+      const unreadRow = await db.get(
+        `SELECT COUNT(*) AS count
+         FROM notices n
+         LEFT JOIN notice_reads r ON r.notice_id = n.id AND r.user_id = ?
+         WHERE r.notice_id IS NULL`,
+        [req.user.id],
+      );
+      const recentRows = await db.all(
+        `SELECT n.id, n.type, n.title, n.body, n.created_by, n.created_at,
+                CASE WHEN r.notice_id IS NOT NULL THEN 1 ELSE 0 END AS is_read
+         FROM notices n
+         LEFT JOIN notice_reads r ON r.notice_id = n.id AND r.user_id = ?
+         ORDER BY n.created_at DESC, n.id DESC
+         LIMIT 8`,
+        [req.user.id],
+      );
+      res.locals.unreadNoticeCount = Number(unreadRow?.count || 0);
+      res.locals.recentNotices = recentRows || [];
+    } else {
+      res.locals.unreadNoticeCount = 0;
+      res.locals.recentNotices = [];
+    }
     next();
   });
 
@@ -544,7 +591,7 @@ async function createApp(overrides = {}) {
     });
   }
 
-  app.get('/admin/settings/config', requireAdmin, async (req, res) => {
+  app.get('/admin/settings/config', requireCommittee, async (req, res) => {
     await renderConfigPage(res, {
       notice: req.query.notice ? oneLine(req.query.notice).slice(0, 140) : null,
       errorMessage: req.query.error ? oneLine(req.query.error).slice(0, 180) : null,
@@ -567,7 +614,7 @@ async function createApp(overrides = {}) {
     }
   });
 
-  app.post('/admin/settings/config/documents', requireAdmin, (req, res) => {
+  app.post('/admin/settings/config/documents', requireCommittee, (req, res) => {
     parseDocUpload(req, res, async (uploadErr) => {
       if (uploadErr) {
         return renderConfigPage(res, { errorMessage: uploadErr.message || 'Could not upload file.', status: 422 });
@@ -628,6 +675,105 @@ async function createApp(overrides = {}) {
       details: '',
     };
   }
+
+  // ---------------------------------------------------------------------------
+  // Society Notices & Circulars
+  // ---------------------------------------------------------------------------
+  app.get('/notices', requireAuth, async (req, res) => {
+    const notices = await db.all(
+      `SELECT id, type, title, body, created_by, created_at
+       FROM notices
+       ORDER BY created_at DESC, id DESC`,
+    );
+    return res.render('notices', {
+      pageTitle: 'Notices & Circulars',
+      metaDescription: `Official notices, circulars and news from ${config.society.name}.`,
+      activeNav: 'notices',
+      bodyClass: 'page-update',
+      notices,
+      errorMessage: req.query.error ? String(req.query.error) : null,
+      noticeMsg: req.query.notice ? String(req.query.notice) : null,
+    });
+  });
+
+  app.post('/notices', requireCommittee, async (req, res) => {
+    try {
+      const bodyObj = req.body || {};
+      const rawType = oneLine(bodyObj.type);
+      const type = ['Notice', 'Circular', 'News'].includes(rawType) ? rawType : 'Notice';
+      const title = oneLine(bodyObj.title).slice(0, 140);
+      const body = String(bodyObj.body || '').trim().slice(0, 4000);
+      if (!title || !body) {
+        return res.redirect(303, `/notices?error=${encodeURIComponent('Please enter both a title and details.')}`);
+      }
+      await db.run(
+        `INSERT INTO notices (type, title, body, created_by, created_at) VALUES (?, ?, ?, ?, ?)`,
+        [type, title, body, req.user.societyRole || req.user.displayName || req.user.username, new Date().toISOString()],
+      );
+      await activity.log({
+        user: req.user,
+        action: 'NOTICE_CREATE',
+        targetType: 'notice',
+        targetLabel: `${type}: ${title}`,
+        details: `Published by ${req.user.username}`,
+      });
+      return res.redirect(303, `/notices?notice=${encodeURIComponent(`${type} published.`)}`);
+    } catch (err) {
+      console.error('[notices] publish failed:', err);
+      return res.redirect(303, `/notices?error=${encodeURIComponent(err.message || 'Could not publish notice.')}`);
+    }
+  });
+
+  app.post('/notices/:id/read', requireAuth, async (req, res) => {
+    const noticeId = Number(req.params.id);
+    if (!Number.isInteger(noticeId) || noticeId <= 0) {
+      return res.status(400).json({ ok: false });
+    }
+    await db.run(
+      `INSERT OR IGNORE INTO notice_reads (user_id, notice_id, read_at) VALUES (?, ?, ?)`,
+      [req.user.id, noticeId, new Date().toISOString()],
+    );
+    const unreadRow = await db.get(
+      `SELECT COUNT(*) AS count
+       FROM notices n
+       LEFT JOIN notice_reads r ON r.notice_id = n.id AND r.user_id = ?
+       WHERE r.notice_id IS NULL`,
+      [req.user.id],
+    );
+    return res.json({ ok: true, unreadCount: Number(unreadRow?.count || 0) });
+  });
+
+  app.post('/notices/read-all', requireAuth, async (req, res) => {
+    const now = new Date().toISOString();
+    await db.run(
+      `INSERT OR IGNORE INTO notice_reads (user_id, notice_id, read_at)
+       SELECT ?, n.id, ? FROM notices n`,
+      [req.user.id, now],
+    );
+    if (req.headers['x-requested-with'] === 'fetch') {
+      return res.json({ ok: true, unreadCount: 0 });
+    }
+    return res.redirect(303, '/notices');
+  });
+
+  app.post('/notices/:id/delete', requireCommittee, async (req, res) => {
+    const noticeId = Number(req.params.id);
+    if (!Number.isInteger(noticeId) || noticeId <= 0) {
+      return res.redirect(303, '/notices');
+    }
+    const existing = await db.get('SELECT id, title, type FROM notices WHERE id = ?', [noticeId]);
+    if (existing) {
+      await db.run('DELETE FROM notices WHERE id = ?', [noticeId]);
+      await activity.log({
+        user: req.user,
+        action: 'NOTICE_DELETE',
+        targetType: 'notice',
+        targetLabel: `${existing.type}: ${existing.title}`,
+        details: `Deleted by ${req.user.username}`,
+      });
+    }
+    return res.redirect(303, `/notices?notice=${encodeURIComponent('Deleted.')}`);
+  });
 
   app.get('/complaints', requireAuth, async (req, res) => {
     res.render('complaints', {
@@ -1038,6 +1184,7 @@ async function createApp(overrides = {}) {
       wing: rawWing === 'A' || rawWing === 'B' ? rawWing : '',
       occupancy: ['self', 'rented'].includes(req.query.occupancy) ? req.query.occupancy : '',
       unitType: ['flat', 'shop'].includes(req.query.unitType) ? req.query.unitType : '',
+      committeeOnly: req.query.committeeOnly === '1',
       blood: BLOOD_GROUPS.includes(req.query.blood) ? req.query.blood : '',
     };
     const view = req.query.view === 'list' ? 'list' : 'grid';
