@@ -39,13 +39,13 @@
     </div>
   </section>
 
-  <section class="directory-body" aria-label="Society flats">
+  <section class="directory-body" aria-label="Society units">
     <div class="container">
       <% if (typeof deleted !== 'undefined' && deleted > 0) { %>
       <div class="alert alert--success" role="status">
         <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-check-circle"></use></svg>
         <div>
-          <strong><%= deleted === 1 ? 'Flat deleted.' : `${deleted} flats deleted.` %></strong>
+          <strong><%= deleted === 1 ? 'Unit deleted.' : `${deleted} units deleted.` %></strong>
           <p><%= deleted === 1 ? 'The member record has been removed from the society directory.' : 'The selected member records have been removed from the society directory.' %></p>
         </div>
       </div>
@@ -55,7 +55,7 @@
         <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-check-circle"></use></svg>
         <div>
           <strong>CSV import complete.</strong>
-          <p>Imported <%= imported %> <%= imported === 1 ? 'Flat' : 'Flats' %><% if (skipped > 0) { %> · Skipped <%= skipped %><% } %>.</p>
+          <p>Imported <%= imported %> <%= imported === 1 ? 'Unit' : 'Units' %><% if (skipped > 0) { %> · Skipped <%= skipped %><% } %>.</p>
         </div>
       </div>
       <% } %>
@@ -177,17 +177,17 @@
       <div class="results-head">
         <div>
           <% if (result.total > 0) { %>
-          <p class="results-kicker">Showing <%= firstResult %>–<%= lastResult %> of <%= pluralize(result.total, 'Flat', 'Flats') %></p>
-          <h2>Registered Flats</h2>
+          <p class="results-kicker">Showing <%= firstResult %>–<%= lastResult %> of <%= pluralize(result.total, 'Unit', 'Units') %></p>
+          <h2>Registered Units</h2>
           <% } else { %>
           <p class="results-kicker">Directory search</p>
-          <h2>No Flats found</h2>
+          <h2>No Units found</h2>
           <% } %>
         </div>
         <div class="results-side">
           <% if (hasFilters) { %>
           <a class="text-link text-link--muted" href="/members<%= view === 'list' ? '?view=list' : '' %>">
-            View all Flats
+            View all Units
             <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-arrow-right"></use></svg>
           </a>
           <% } else { %>
@@ -198,7 +198,7 @@
 
       <% if (result.members.length > 0) { %>
       <% if (isAdmin) { %>
-      <form method="post" action="/members/bulk-delete" data-bulk-delete-form data-confirm="Delete the selected Flats permanently? This cannot be undone.">
+      <form method="post" action="/members/bulk-delete" data-bulk-delete-form data-confirm="Delete the selected Units permanently? This cannot be undone.">
         <div class="results-head" style="margin-bottom: 1rem;">
           <label style="display: inline-flex; align-items: center; gap: 0.5rem; cursor: pointer; font-weight: 600;">
             <input type="checkbox" data-select-all-members>
@@ -226,11 +226,8 @@
               <% } %>
             </div>
 
-            <% if (member.unit_type === 'shop' || member.society_role || (filters.blood && member.blood_group)) { %>
+            <% if (member.society_role || (filters.blood && member.blood_group)) { %>
             <div class="member-card-tags">
-              <% if (member.unit_type === 'shop') { %>
-              <span class="status-pill status-pill--role" title="Commercial shop">Shop</span>
-              <% } %>
               <% if (member.society_role) { %>
               <span class="status-pill status-pill--role" title="Society committee role">
                 <%= member.society_role %>
@@ -262,7 +259,9 @@
             </a>
             <div class="member-card-vehicles" aria-label="Vehicles">
               <span>Bikes <strong><%= member.two_wheeler_count ?? 0 %></strong></span>
-              <span>Cars <strong><%= member.four_wheeler_count ?? 0 %></strong></span>
+              <% if ((member.four_wheeler_count ?? 0) > 0) { %>
+              <span>Cars <strong><%= member.four_wheeler_count %></strong></span>
+              <% } %>
             </div>
           </div>
         </article>
@@ -347,7 +346,7 @@
         <header class="panel-head panel-head--split">
           <div>
             <p class="panel-kicker">Admin data tools</p>
-            <h2 id="inline-import-export-title">Import / Export Flats (CSV)</h2>
+            <h2 id="inline-import-export-title">Import / Export Units (CSV)</h2>
           </div>
           <div style="display: flex; gap: 10px; flex-wrap: wrap;">
             <a class="btn btn-soft btn-sm" href="/admin/members/import-template">
@@ -356,7 +355,7 @@
             </a>
             <a class="btn btn-primary btn-sm" href="/admin/members/export">
               <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-download"></use></svg>
-              Export all Flats
+              Export all Units
             </a>
           </div>
         </header>

@@ -158,23 +158,38 @@
                     <% } %>
                   </p>
 
-                  <div class="field<%= errors.carpetArea ? ' has-error' : '' %>">
-                    <label class="field-label" for="carpetArea">Carpet <span class="optional">Optional</span></label>
-                    <div style="display: flex; align-items: center; gap: 8px;">
-                      <input
-                        id="carpetArea"
-                        name="carpetArea"
-                        type="text"
-                        value="<%= form.carpetArea || '' %>"
-                        placeholder="e.g. 650"
-                        maxlength="20"
-                        inputmode="decimal"
-                        style="max-width: 160px;"
-                        <%- errors.carpetArea ? 'aria-invalid="true" aria-describedby="carpetArea-error"' : '' %>
-                      >
-                      <span class="field-hint" style="margin: 0; white-space: nowrap;">Sqft (as per Agreement)</span>
+                  <div class="field-grid">
+                    <div class="field<%= errors.carpetArea ? ' has-error' : '' %>">
+                      <label class="field-label" for="carpetArea">Carpet <span class="optional">Optional</span></label>
+                      <div style="display: flex; align-items: center; gap: 8px;">
+                        <input
+                          id="carpetArea"
+                          name="carpetArea"
+                          type="text"
+                          value="<%= form.carpetArea || '' %>"
+                          placeholder="e.g. 650"
+                          maxlength="20"
+                          inputmode="decimal"
+                          <%- errors.carpetArea ? 'aria-invalid="true" aria-describedby="carpetArea-error"' : '' %>
+                        >
+                        <span class="field-hint" style="margin: 0; white-space: nowrap;">Sqft</span>
+                      </div>
+                      <% if (errors.carpetArea) { %><p class="field-error" id="carpetArea-error"><%= errors.carpetArea %></p><% } %>
                     </div>
-                    <% if (errors.carpetArea) { %><p class="field-error" id="carpetArea-error"><%= errors.carpetArea %></p><% } %>
+
+                    <div class="field<%= errors.shareCertificateNo ? ' has-error' : '' %>">
+                      <label class="field-label" for="shareCertificateNo">Share Certificate No <span class="optional">Optional</span></label>
+                      <input
+                        id="shareCertificateNo"
+                        name="shareCertificateNo"
+                        type="text"
+                        value="<%= form.shareCertificateNo || '' %>"
+                        placeholder="e.g. 001"
+                        maxlength="40"
+                        <%- errors.shareCertificateNo ? 'aria-invalid="true" aria-describedby="shareCertificateNo-error"' : '' %>
+                      >
+                      <% if (errors.shareCertificateNo) { %><p class="field-error" id="shareCertificateNo-error"><%= errors.shareCertificateNo %></p><% } %>
+                    </div>
                   </div>
 
                   <fieldset class="field field--fieldset<%= errors.selfOccupied ? ' has-error' : '' %>" aria-describedby="<%= errors.selfOccupied ? 'selfOccupied-error' : 'selfOccupied-hint' %>">
@@ -184,7 +199,7 @@
                         <input type="radio" name="selfOccupied" value="1"<%= form.selfOccupied === '1' ? ' checked' : '' %> required>
                         <span class="segment-face">
                           <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-check"></use></svg>
-                          Yes, we live here
+                          <span data-self-occupied-yes><%= form.unitType === 'shop' ? 'Yes, self-used' : 'Yes, we live here' %></span>
                         </span>
                       </label>
                       <label class="segment">
@@ -540,16 +555,73 @@
                 </div>
               </div>
             </section>
-
-            <div class="form-actions">
-              <a class="btn btn-ghost" href="<%= cancelUrl %>">Cancel</a>
-              <button class="btn btn-primary btn-lg" type="submit">
-                <span data-submit-label><%= copy.submitLabel %></span>
-                <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-arrow-right"></use></svg>
-              </button>
-            </div>
-            <p class="form-required-note"><span class="req" aria-hidden="true">*</span> Required fields. Photos are optional, and you can update everything again later.</p>
           </form>
+
+          <% if ((mode === 'edit' || mode === 'update') && existing) { %>
+          <section class="form-section" id="documents" aria-labelledby="edit-documents-title" style="margin-top: 24px;">
+            <header class="form-section-head">
+              <span class="form-section-number" aria-hidden="true">05</span>
+              <div>
+                <h2 id="edit-documents-title">Unit documents</h2>
+                <p>Upload Agreement copy, Share Certificate, NOC, or other unit records (PDF, JPG, PNG, WebP, DOC, DOCX up to 15 MB).</p>
+              </div>
+            </header>
+            <div class="form-section-body">
+              <form method="post" action="/members/<%= existing.id %>/documents" enctype="multipart/form-data" style="display: grid; gap: 12px; margin-bottom: 18px; padding: 14px; border: 1px solid var(--line); border-radius: 10px; background: rgba(250, 245, 234, 0.45);">
+                <input type="hidden" name="returnTo" value="<%= mode === 'edit' ? `/members/${existing.id}/edit#documents` : `/update/${existing.update_token}#documents` %>">
+                <div class="field-grid">
+                  <div class="field">
+                    <label class="field-label" for="memberDocTitle">Document title <span class="req" aria-hidden="true">*</span></label>
+                    <input id="memberDocTitle" name="title" type="text" maxlength="120" placeholder="e.g. Agreement Copy, Share Certificate" required>
+                  </div>
+                  <div class="field">
+                    <label class="field-label" for="memberDocFile">File <span class="req" aria-hidden="true">*</span></label>
+                    <input id="memberDocFile" name="memberDocFile" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx" required>
+                  </div>
+                </div>
+                <div style="display: flex; justify-content: flex-end;">
+                  <button class="btn btn-primary btn-sm" type="submit">
+                    <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-upload"></use></svg>
+                    Upload document
+                  </button>
+                </div>
+              </form>
+
+              <% const docsList = (typeof memberDocuments !== 'undefined' && memberDocuments) ? memberDocuments : []; %>
+              <% if (docsList.length > 0) { %>
+              <div style="display: grid; gap: 10px;">
+                <% docsList.forEach((doc) => { %>
+                <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper);">
+                  <div style="min-width: 0;">
+                    <strong style="display: block; color: var(--ink);"><%= doc.title %></strong>
+                    <span style="font-size: 12px; color: var(--muted);"><%= doc.file_name %><%= doc.file_size ? ` · ${Math.max(1, Math.round(doc.file_size / 1024))} KB` : '' %></span>
+                  </div>
+                  <div style="display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                    <a class="btn btn-soft btn-xs" href="/members/<%= existing.id %>/documents/<%= doc.id %>" target="_blank" rel="noopener">View</a>
+                    <a class="btn btn-ghost btn-xs" href="/members/<%= existing.id %>/documents/<%= doc.id %>?download=1">Download</a>
+                    <form method="post" action="/members/<%= existing.id %>/documents/<%= doc.id %>/delete" data-confirm="Delete “<%= doc.title %>” permanently?">
+                      <input type="hidden" name="returnTo" value="<%= mode === 'edit' ? `/members/${existing.id}/edit#documents` : `/update/${existing.update_token}#documents` %>">
+                      <button class="btn btn-ghost btn-xs" type="submit" style="color: #991b1b;">Delete</button>
+                    </form>
+                  </div>
+                </div>
+                <% }) %>
+              </div>
+              <% } else { %>
+              <p style="margin: 0; color: var(--muted); font-size: 14px;">No documents uploaded for this unit yet.</p>
+              <% } %>
+            </div>
+          </section>
+          <% } %>
+
+          <div class="form-actions" style="margin-top: 24px;">
+            <a class="btn btn-ghost" href="<%= cancelUrl %>">Cancel</a>
+            <button class="btn btn-primary btn-lg" type="submit" form="member-form">
+              <span data-submit-label><%= copy.submitLabel %></span>
+              <svg class="icon icon--sm" aria-hidden="true"><use href="/icons.svg#i-arrow-right"></use></svg>
+            </button>
+          </div>
+          <p class="form-required-note"><span class="req" aria-hidden="true">*</span> Required fields. Photos are optional, and you can update everything again later.</p>
         </div>
 
         <aside class="form-aside" aria-label="Form help">

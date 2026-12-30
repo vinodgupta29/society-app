@@ -1,5 +1,6 @@
 const fs = require('node:fs');
 const path = require('node:path');
+const crypto = require('node:crypto');
 const express = require('express');
 const helmet = require('helmet');
 const multer = require('multer');
@@ -1105,7 +1106,7 @@ async function createApp(overrides = {}) {
   // ---------------------------------------------------------------------------
   function renderMemberForm(
     res,
-    { mode, form, errors = {}, existing = null, status = 200, hadUploads = false },
+    { mode, form, errors = {}, existing = null, memberDocuments = [], status = 200, hadUploads = false },
   ) {
     const copy = FORM_COPY[mode];
     const errorList = Object.values(errors);
@@ -1122,6 +1123,7 @@ async function createApp(overrides = {}) {
 
     return res.status(status).render('members/form', {
       pageTitle: copy.title,
+      memberDocuments,
       metaDescription: copy.lead,
       activeNav: 'members',
       bodyClass: 'page-form',
@@ -1259,18 +1261,147 @@ async function createApp(overrides = {}) {
     res.setHeader('Cache-Control', 'no-store');
 
     const updatePath = `/update/${member.update_token}`;
+    const canEdit = canEditMember(req.user, member);
+    const memberDocuments = await db.all(
+      `SELECT id, title, file_name, mime_type, file_size, uploaded_by, created_at
+       FROM member_documents
+       WHERE member_id = ?
+       ORDER BY created_at DESC, id DESC`,
+      [member.id],
+    );
 
     res.render('members/show', {
       pageTitle: `${member.name} · ${member.flat_no}`,
-      metaDescription: `Membership details for ${member.name}, Flat ${member.flat_no}.`,
+      metaDescription: `Membership details for ${member.name}, ${member.unit_type === 'shop' ? 'Shop' : 'Flat'} ${member.flat_no}.`,
       activeNav: 'members',
       bodyClass: 'page-profile',
       member,
+      memberDocuments,
       updatePath,
-      canEdit: canEditMember(req.user, member),
+      canEdit,
       created: req.query.created === '1',
       updated: req.query.updated === '1',
     });
+  });
+
+  // ---------------------------------------------------------------------------
+  // Per-member unit documents (Agreement copy, Share Certificate, etc.)
+  // ---------------------------------------------------------------------------
+  const memberDocsDir = path.join(config.documentDir, 'members');
+  const ALLOWED_MEMBER_DOC_EXTS = new Set(['.pdf', '.jpg', '.jpeg', '.png', '.webp', '.doc', '.docx']);
+  const parseMemberDocUpload = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: 15 * 1024 * 1024, files: 1 },
+  }).single('memberDocFile');
+
+  app.post('/members/:id/documents', requireAuth, async (req, res, next) => {
+    if (!/^\d+$/.test(req.params.id)) return next();
+    const member = await service.getMember(Number(req.params.id));
+    if (!member) return next();
+    if (!canEditMember(req.user, member)) {
+      return res.status(403).send('You do not have permission to upload documents for this unit.');
+    }
+
+    parseMemberDocUpload(req, res, async (err) => {
+      if (err) {
+        return res.redirect(303, `/members/${member.id}?docError=${encodeURIComponent(err.message || 'Upload failed.')}#documents`);
+      }
+      const title = oneLine(req.body.title).slice(0, 120);
+      if (!title) {
+        return res.redirect(303, `/members/${member.id}?docError=${encodeURIComponent('Document title is required.')}#documents`);
+      }
+      if (!req.file || !req.file.buffer) {
+        return res.redirect(303, `/members/${member.id}?docError=${encodeURIComponent('Please choose a file to upload.')}#documents`);
+      }
+      const origName = path.basename(String(req.file.originalname || 'document'));
+      const ext = path.extname(origName).toLowerCase();
+      if (!ALLOWED_MEMBER_DOC_EXTS.has(ext)) {
+        return res.redirect(303, `/members/${member.id}?docError=${encodeURIComponent('Allowed file types: PDF, JPG, PNG, WebP, DOC, DOCX.')}#documents`);
+      }
+
+      const storedName = `${crypto.randomUUID()}${ext}`;
+      fs.mkdirSync(memberDocsDir, { recursive: true });
+      fs.writeFileSync(path.join(memberDocsDir, storedName), req.file.buffer);
+
+      await db.run(
+        `INSERT INTO member_documents (member_id, title, file_name, stored_name, mime_type, file_size, uploaded_by, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          member.id,
+          title,
+          origName,
+          storedName,
+          req.file.mimetype || 'application/octet-stream',
+          req.file.size || req.file.buffer.length,
+          req.user.username,
+          new Date().toISOString(),
+        ],
+      );
+
+      await activity.log({
+        user: req.user,
+        action: 'MEMBER_DOC_UPLOAD',
+        flatNo: member.flat_no,
+        targetType: 'member_document',
+        targetLabel: title,
+        details: `Uploaded ${origName} for ${member.flat_no}`,
+      });
+
+      return res.redirect(303, isSafeRedirectPath(req.body.returnTo) ? req.body.returnTo : `/members/${member.id}#documents`);
+    });
+  });
+
+  app.get('/members/:id/documents/:docId', requireAuth, async (req, res, next) => {
+    if (!/^\d+$/.test(req.params.id) || !/^\d+$/.test(req.params.docId)) return next();
+    const member = await service.getMember(Number(req.params.id));
+    if (!member) return next();
+    if (!canEditMember(req.user, member)) {
+      return res.status(403).send('You do not have permission to view this document.');
+    }
+    const doc = await db.get(
+      `SELECT id, title, file_name, stored_name, mime_type FROM member_documents WHERE id = ? AND member_id = ?`,
+      [Number(req.params.docId), member.id],
+    );
+    if (!doc) return next();
+    const filePath = path.join(memberDocsDir, path.basename(doc.stored_name));
+    if (!fs.existsSync(filePath)) return next();
+
+    const isInline = req.query.download !== '1' && /^(application\/pdf|image\/)/.test(doc.mime_type || '');
+    res.setHeader('Content-Type', doc.mime_type || 'application/octet-stream');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Disposition', contentDisposition(isInline ? 'inline' : 'attachment', doc.file_name));
+    res.setHeader('Cache-Control', 'private, no-store');
+    return res.sendFile(filePath);
+  });
+
+  app.post('/members/:id/documents/:docId/delete', requireAuth, async (req, res, next) => {
+    if (!/^\d+$/.test(req.params.id) || !/^\d+$/.test(req.params.docId)) return next();
+    const member = await service.getMember(Number(req.params.id));
+    if (!member) return next();
+    if (!canEditMember(req.user, member)) {
+      return res.status(403).send('You do not have permission to delete this document.');
+    }
+    const doc = await db.get(
+      `SELECT id, title, stored_name FROM member_documents WHERE id = ? AND member_id = ?`,
+      [Number(req.params.docId), member.id],
+    );
+    if (!doc) return next();
+    const filePath = path.join(memberDocsDir, path.basename(doc.stored_name));
+    try {
+      if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
+    } catch {
+      // Ignore missing file on disk
+    }
+    await db.run('DELETE FROM member_documents WHERE id = ? AND member_id = ?', [doc.id, member.id]);
+    await activity.log({
+      user: req.user,
+      action: 'MEMBER_DOC_DELETE',
+      flatNo: member.flat_no,
+      targetType: 'member_document',
+      targetLabel: doc.title,
+      details: `Deleted document for ${member.flat_no}`,
+    });
+    return res.redirect(303, isSafeRedirectPath(req.body.returnTo) ? req.body.returnTo : `/members/${member.id}#documents`);
   });
 
   // ---------------------------------------------------------------------------
@@ -1282,12 +1413,20 @@ async function createApp(overrides = {}) {
     if (!existing) return next();
 
     res.setHeader('Cache-Control', 'no-store');
+    const memberDocuments = await db.all(
+      `SELECT id, title, file_name, mime_type, file_size, uploaded_by, created_at
+       FROM member_documents
+       WHERE member_id = ?
+       ORDER BY created_at DESC, id DESC`,
+      [existing.id],
+    );
 
     renderMemberForm(res, {
       mode: 'edit',
       form: formFromMember(existing),
       errors: {},
       existing,
+      memberDocuments,
     });
   });
 

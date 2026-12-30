@@ -22,6 +22,7 @@ const SCHEMA = `
     joint_owner_salutation TEXT,
     joint_owner_name TEXT,
     carpet_area TEXT,
+    share_certificate_no TEXT,
     update_token TEXT NOT NULL UNIQUE,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
@@ -58,6 +59,20 @@ const SCHEMA = `
   );
 
   CREATE INDEX IF NOT EXISTS idx_vehicles_member_position ON vehicles(member_id, position);
+
+  CREATE TABLE IF NOT EXISTS member_documents (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    member_id INTEGER NOT NULL REFERENCES members(id) ON DELETE CASCADE,
+    title TEXT NOT NULL,
+    file_name TEXT NOT NULL,
+    stored_name TEXT NOT NULL,
+    mime_type TEXT,
+    file_size INTEGER,
+    uploaded_by TEXT,
+    created_at TEXT NOT NULL
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_member_documents_member ON member_documents(member_id, created_at DESC);
 
   CREATE TABLE IF NOT EXISTS documents (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -192,7 +207,7 @@ async function openDatabase(dbPath, { tursoUrl = '', tursoAuthToken = '' } = {})
     await db.exec('ALTER TABLE users ADD COLUMN member_id INTEGER REFERENCES members(id) ON DELETE SET NULL;');
   }
   const memberCols = await db.all('PRAGMA table_info(members)');
-  for (const colName of ['salutation', 'joint_owner_salutation', 'joint_owner_name', 'carpet_area', 'society_role', 'unit_type']) {
+  for (const colName of ['salutation', 'joint_owner_salutation', 'joint_owner_name', 'carpet_area', 'share_certificate_no', 'society_role', 'unit_type']) {
     if (!memberCols.some((col) => col.name === colName)) {
       await db.exec(`ALTER TABLE members ADD COLUMN ${colName} TEXT;`);
     }

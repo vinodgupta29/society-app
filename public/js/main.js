@@ -681,4 +681,76 @@
       toggle.focus();
     }
   });
+
+  // -------------------------------------------------------------------------
+  // Global loading / saving / uploading spinner overlay
+  // -------------------------------------------------------------------------
+  const appLoader = document.querySelector('[data-app-loader]');
+  const appLoaderText = document.querySelector('[data-app-loader-text]');
+  let navLoaderTimer = null;
+
+  function showLoader(message = 'Loading…') {
+    if (!appLoader) return;
+    if (appLoaderText) appLoaderText.textContent = message;
+    appLoader.hidden = false;
+  }
+
+  function hideLoader() {
+    if (navLoaderTimer) {
+      window.clearTimeout(navLoaderTimer);
+      navLoaderTimer = null;
+    }
+    if (appLoader) appLoader.hidden = true;
+  }
+
+  document.addEventListener('submit', (event) => {
+    const form = event.target;
+    if (!(form instanceof HTMLFormElement)) return;
+    if (form.matches('[data-parking-bulk-save]')) {
+      showLoader('Saving…');
+      return;
+    }
+    // Defer check so defaultPrevented listeners run first
+    window.setTimeout(() => {
+      if (event.defaultPrevented) return;
+      const action = String(form.getAttribute('action') || '').toLowerCase();
+      if (action.includes('delete')) {
+        showLoader('Deleting…');
+      } else if (action.includes('documents') || action.includes('import') || action.includes('upload')) {
+        showLoader('Uploading…');
+      } else if (action.includes('/login') || (form.method || 'get').toLowerCase() === 'get') {
+        showLoader('Loading…');
+      } else if (action.includes('/logout')) {
+        showLoader('Signing out…');
+      } else {
+        showLoader('Saving…');
+      }
+    }, 0);
+  });
+
+  document.addEventListener('click', (event) => {
+    const link = event.target instanceof Element ? event.target.closest('a[href]') : null;
+    if (!link) return;
+    if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    if (link.target && link.target !== '_self') return;
+    if (link.hasAttribute('download')) return;
+    const rawHref = link.getAttribute('href') || '';
+    if (!rawHref || rawHref.startsWith('#') || rawHref.startsWith('mailto:') || rawHref.startsWith('tel:') || rawHref.startsWith('javascript:')) return;
+    if (rawHref.includes('/export') || rawHref.includes('/download')) return;
+    if (navLoaderTimer) window.clearTimeout(navLoaderTimer);
+    navLoaderTimer = window.setTimeout(() => showLoader('Loading…'), 180);
+  });
+
+  // Hide spinner when background parking save completes
+  const origFetch = window.fetch.bind(window);
+  window.fetch = async (...args) => {
+    try {
+      return await origFetch(...args);
+    } finally {
+      hideLoader();
+    }
+  };
+
+  window.addEventListener('pageshow', hideLoader);
+  window.addEventListener('pagehide', hideLoader);
 })();

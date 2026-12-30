@@ -283,15 +283,19 @@ class MemberService {
       return await withTransaction(this.db, async (tx) => {
         const result = await tx.run(
           `INSERT INTO members (
-            flat_no, carpet_area, self_occupied, photo, name, address, care_of, mobile, whatsapp,
+            flat_no, carpet_area, share_certificate_no, self_occupied, photo, salutation, name, joint_owner_salutation, joint_owner_name, address, care_of, mobile, whatsapp,
             email, occupation, dob, blood_group, society_role, unit_type, update_token, created_at, updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             normalizeFlatNo(data.flat_no),
             data.carpet_area || null,
+            data.share_certificate_no || null,
             data.self_occupied ? 1 : 0,
             data.photo || null,
+            data.salutation || null,
             data.name,
+            data.joint_owner_salutation || null,
+            data.joint_owner_name || null,
             data.address || null,
             data.care_of || null,
             data.mobile,
@@ -326,16 +330,20 @@ class MemberService {
       return await withTransaction(this.db, async (tx) => {
         const result = await tx.run(
           `UPDATE members SET
-            flat_no = ?, carpet_area = ?, self_occupied = ?, photo = ?, name = ?, address = ?, care_of = ?,
+            flat_no = ?, carpet_area = ?, share_certificate_no = ?, self_occupied = ?, photo = ?, salutation = ?, name = ?, joint_owner_salutation = ?, joint_owner_name = ?, address = ?, care_of = ?,
             mobile = ?, whatsapp = ?, email = ?, occupation = ?, dob = ?, blood_group = ?, society_role = ?, unit_type = ?,
             updated_at = ?
           WHERE id = ?`,
           [
             normalizeFlatNo(data.flat_no),
             data.carpet_area || null,
+            data.share_certificate_no || null,
             data.self_occupied ? 1 : 0,
             data.photo || null,
+            data.salutation || null,
             data.name,
+            data.joint_owner_salutation || null,
+            data.joint_owner_name || null,
             data.address || null,
             data.care_of || null,
             data.mobile,
@@ -405,7 +413,7 @@ class MemberService {
 
     const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
     const memberRows = await this.db.all(
-      `SELECT m.id, m.flat_no, m.name, m.self_occupied, m.mobile, m.updated_at
+      `SELECT m.id, m.flat_no, m.salutation, m.name, m.joint_owner_salutation, m.joint_owner_name, m.self_occupied, m.mobile, m.updated_at
        FROM members m
        ${where}
        ORDER BY m.flat_no COLLATE NOCASE ASC, m.id ASC`,
@@ -454,7 +462,7 @@ class MemberService {
       return {
         id: memberId,
         flat_no: member.flat_no,
-        name: member.name,
+        name: formatFullMemberName(member),
         mobile: member.mobile,
         self_occupied: selfOccupied ? 1 : 0,
         non_occupancy: nonOccupancy,
@@ -597,7 +605,14 @@ class MemberService {
     };
 
     const idxFlat = colIndex('flat_no', 'flat', 'flat no', 'flatno');
+    const idxUnitType = colIndex('unit_type', 'unit type');
+    const idxSalutation = colIndex('salutation');
     const idxName = colIndex('name', 'full_name', 'owner_name', 'owner');
+    const idxJointSalutation = colIndex('joint_owner_salutation', 'joint salutation');
+    const idxJointName = colIndex('joint_owner_name', 'joint owner', 'co_member');
+    const idxCarpetArea = colIndex('carpet_area', 'carpet area', 'carpet');
+    const idxShareCert = colIndex('share_certificate_no', 'share certificate no', 'share_certificate');
+    const idxSocietyRole = colIndex('society_role', 'committee_role', 'role');
     const idxMobile = colIndex('mobile', 'phone', 'contact');
     const idxSelf = colIndex('self_occupied', 'self occupied', 'selfoccupied');
     const idxNonOcc = colIndex('non-occupancy', 'non_occupancy', 'non occupancy', 'nonoccupancy');
@@ -713,11 +728,25 @@ class MemberService {
       }
 
       try {
+        const unitTypeRaw = oneLine(cell(row, idxUnitType)).toLowerCase();
+        const salutationRaw = oneLine(cell(row, idxSalutation)).slice(0, 20) || null;
+        const jointSalutationRaw = oneLine(cell(row, idxJointSalutation)).slice(0, 20) || null;
+        const jointNameRaw = oneLine(cell(row, idxJointName)).slice(0, 120) || null;
+        const carpetAreaRaw = oneLine(cell(row, idxCarpetArea)).slice(0, 20) || null;
+        const shareCertRaw = oneLine(cell(row, idxShareCert)).slice(0, 40) || null;
+        const societyRoleRaw = oneLine(cell(row, idxSocietyRole)).slice(0, 40) || '';
         await this.createMember({
+          unit_type: unitTypeRaw === 'shop' ? 'shop' : 'flat',
           flat_no: flatNo,
+          carpet_area: carpetAreaRaw,
+          share_certificate_no: shareCertRaw,
           self_occupied: selfOccupied,
           photo: null,
+          salutation: salutationRaw,
           name,
+          joint_owner_salutation: jointNameRaw ? jointSalutationRaw : null,
+          joint_owner_name: jointNameRaw,
+          societyRole: societyRoleRaw,
           address,
           care_of: careOf,
           mobile,
@@ -846,9 +875,16 @@ function buildParkingCsv(rows = []) {
 
 function buildMembersCsv(members = []) {
   const header = [
+    'unit_type',
     'flat_no',
     'self_occupied',
+    'salutation',
     'name',
+    'joint_owner_salutation',
+    'joint_owner_name',
+    'society_role',
+    'carpet_area',
+    'share_certificate_no',
     'mobile',
     'whatsapp',
     'email',
@@ -865,9 +901,16 @@ function buildMembersCsv(members = []) {
     const vehicles = (member.vehicles || []).map((v) => `${v.type}:${v.number}`).join('; ');
     lines.push(
       [
+        member.unit_type || 'flat',
         member.flat_no,
         member.self_occupied ? 'Yes' : 'No',
+        member.salutation || '',
         member.name,
+        member.joint_owner_salutation || '',
+        member.joint_owner_name || '',
+        member.society_role || '',
+        member.carpet_area || '',
+        member.share_certificate_no || '',
         member.mobile,
         member.whatsapp || '',
         member.email || '',
@@ -924,6 +967,17 @@ function pdfEsc(value) {
     .replace(/\\/g, '\\\\')
     .replace(/\(/g, '\\(')
     .replace(/\)/g, '\\)');
+}
+
+function formatFullMemberName(member) {
+  if (!member) return '';
+  const primary = [member.salutation, member.name].filter(Boolean).join(' ').trim();
+  if (!member.joint_owner_name) return primary;
+  const secondary = [member.joint_owner_salutation, member.joint_owner_name]
+    .filter(Boolean)
+    .join(' ')
+    .trim();
+  return secondary ? `${primary} / ${secondary}` : primary;
 }
 
 function wrapPdfText(text, maxChars = 42) {
@@ -995,7 +1049,9 @@ function buildParkingPdf(rows = [], summary = {}) {
   rows.forEach((row, idx) => {
     const vehText = (row.vehicles || []).map((v) => `${v.type}:${v.number}`).join(', ') || '-';
     const vehLines = wrapPdfText(vehText, 42);
-    const currentRowH = Math.max(baseRowH, 7 + vehLines.length * lineStep);
+    const nameLines = wrapPdfText(String(row.name || ''), 24);
+    const maxLines = Math.max(vehLines.length, nameLines.length);
+    const currentRowH = Math.max(baseRowH, 7 + maxLines * lineStep);
 
     if (y - currentRowH < margin + 12) {
       pages.push(cmds.join('\n'));
@@ -1005,15 +1061,17 @@ function buildParkingPdf(rows = [], summary = {}) {
       cmds.push('0.97 0.97 0.96 rg', `${margin} ${y - currentRowH + 14} ${pageW - margin * 2} ${currentRowH} re f`, '0 0 0 rg');
     }
     const flatLabel = `${String(row.flat_no || '').slice(0, 10)}${row.non_occupancy ? ' *' : ''}`;
-    const vals = [
-      flatLabel,
-      String(row.name || '').slice(0, 23),
+    cmds.push('BT', '/F1 8 Tf', `${cols[0].x} ${y} Td`, `(${pdfEsc(flatLabel)}) Tj`, 'ET');
+    nameLines.forEach((line, lineIdx) => {
+      cmds.push('BT', '/F1 8 Tf', `${cols[1].x} ${y - lineIdx * lineStep} Td`, `(${pdfEsc(line)}) Tj`, 'ET');
+    });
+    const otherVals = [
       String(row.two_wheeler_count ?? 0),
       String(row.four_wheeler_count ?? 0),
       row.non_occupancy ? 'Yes' : 'No',
     ];
-    vals.forEach((val, i) => {
-      cmds.push('BT', '/F1 8 Tf', `${cols[i].x} ${y} Td`, `(${pdfEsc(val)}) Tj`, 'ET');
+    otherVals.forEach((val, i) => {
+      cmds.push('BT', '/F1 8 Tf', `${cols[i + 2].x} ${y} Td`, `(${pdfEsc(val)}) Tj`, 'ET');
     });
     vehLines.forEach((line, lineIdx) => {
       cmds.push('BT', '/F1 8 Tf', `${cols[5].x} ${y - lineIdx * lineStep} Td`, `(${pdfEsc(line)}) Tj`, 'ET');

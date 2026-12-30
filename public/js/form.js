@@ -426,6 +426,8 @@
   const wingField = form.querySelector('[data-wing-field]');
   const wingSelect = form.querySelector('[data-flat-wing]');
   const flatLabel = form.querySelector('[data-flat-number-label]');
+  const selfOccupiedYes = form.querySelector('[data-self-occupied-yes]');
+  const selfOccupiedHint = form.querySelector('#selfOccupied-hint');
   const flatNumberInput = form.querySelector('[data-flat-number]');
   const flatCombinedInput = form.querySelector('[data-flat-combined]');
   const flatUserIdPreview = form.querySelector('[data-flat-userid]');
@@ -440,6 +442,12 @@
       if (isShop) wingSelect.value = '';
     }
     if (flatLabel) flatLabel.textContent = isShop ? 'Shop number' : 'Flat number';
+    if (selfOccupiedYes) selfOccupiedYes.textContent = isShop ? 'Yes, self-used' : 'Yes, we live here';
+    if (selfOccupiedHint) {
+      selfOccupiedHint.textContent = isShop
+        ? 'Choose “No” if the shop is rented out and you are the registered member.'
+        : 'Choose “No” if the flat is let out and you are the registered member.';
+    }
     if (flatNumberInput) flatNumberInput.placeholder = isShop ? 'e.g. Shop-1' : 'e.g. 202';
     syncFlatFields();
   }

@@ -91,8 +91,12 @@ function parseFormBody(body = {}, existing = null) {
     flatNumber: flatNumberRaw,
     flatNo: combinedFlatNo,
     carpetArea: oneLine(first(body.carpetArea)),
+    shareCertificateNo: oneLine(first(body.shareCertificateNo)),
     selfOccupied: selfOccupiedRaw === '1' || selfOccupiedRaw === '0' ? selfOccupiedRaw : '',
+    salutation: oneLine(first(body.salutation)),
     name: first(body.name),
+    jointOwnerSalutation: oneLine(first(body.jointOwnerSalutation)),
+    jointOwnerName: first(body.jointOwnerName),
     address: first(body.address),
     careOf: first(body.careOf),
     mobile: first(body.mobile),
@@ -117,8 +121,12 @@ function formFromMember(member) {
     flatNumber: member.unit_type === 'shop' ? member.flat_no : (flatMatch ? flatMatch[2].trim() : member.flat_no),
     flatNo: member.flat_no,
     carpetArea: member.carpet_area || '',
+    shareCertificateNo: member.share_certificate_no || '',
     selfOccupied: member.self_occupied ? '1' : '0',
+    salutation: member.salutation || '',
     name: member.name,
+    jointOwnerSalutation: member.joint_owner_salutation || '',
+    jointOwnerName: member.joint_owner_name || '',
     address: member.address || '',
     careOf: member.care_of || '',
     mobile: member.mobile || '',
@@ -157,8 +165,12 @@ function emptyForm() {
     flatNumber: '',
     flatNo: '',
     carpetArea: '',
+    shareCertificateNo: '',
     selfOccupied: '1',
+    salutation: '',
     name: '',
+    jointOwnerSalutation: '',
+    jointOwnerName: '',
     address: '',
     careOf: '',
     mobile: '',
@@ -384,13 +396,21 @@ function validateMemberForm(form, uploads, existing = null) {
   if (carpetArea.length > 20) {
     errors.carpetArea = 'Carpet area must be 20 characters or fewer.';
   }
+  const shareCertificateNo = oneLine(form.shareCertificateNo);
+  if (shareCertificateNo.length > 40) {
+    errors.shareCertificateNo = 'Share certificate no. must be 40 characters or fewer.';
+  }
 
   const data = {
     unit_type: unitType,
     flat_no: flatNo,
     carpet_area: carpetArea || null,
+    share_certificate_no: shareCertificateNo || null,
     self_occupied: form.selfOccupied === '1' ? 1 : 0,
+    salutation: oneLine(form.salutation) || null,
     name,
+    joint_owner_salutation: oneLine(form.jointOwnerName) ? (oneLine(form.jointOwnerSalutation) || null) : null,
+    joint_owner_name: oneLine(form.jointOwnerName) || null,
     address: address || null,
     care_of: careOf || null,
     mobile,

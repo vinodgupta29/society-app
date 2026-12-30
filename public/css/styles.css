@@ -7567,6 +7567,49 @@ ol {
   text-align: center;
 }
 
+.app-loader {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: grid;
+  place-items: center;
+  background: rgba(24, 18, 16, 0.35);
+  backdrop-filter: blur(2px);
+}
+
+.app-loader[hidden] {
+  display: none;
+}
+
+.app-loader-card {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 22px;
+  border-radius: 14px;
+  background: var(--paper, #fffdf7);
+  border: 1px solid var(--line-strong, rgba(0, 0, 0, 0.12));
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18);
+  color: var(--ink, #1f1a17);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.app-spinner {
+  width: 20px;
+  height: 20px;
+  border: 2.5px solid rgba(114, 28, 36, 0.18);
+  border-top-color: var(--forest, #6d1b24);
+  border-radius: 50%;
+  animation: app-spin 0.7s linear infinite;
+}
+
+@keyframes app-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 .parking-table .col-actions {
   text-align: right;
   white-space: nowrap;
