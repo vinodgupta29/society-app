@@ -105,6 +105,7 @@ async function createApp(overrides = {}) {
   const db = await initDatabase(config);
   const service = new MemberService(db);
   const storage = createStorage(config);
+  console.info(`[storage] Mode: ${storage.isR2Enabled ? `Cloudflare R2 (${config.r2?.bucket})` : 'Local disk'}`);
   const documents = new DocumentService(db, { documentDir: config.documentDir, storage });
   const auth = new AuthService(db, { sessionTtlMs: config.auth.sessionTtlMs });
   const activity = new ActivityService(db);
@@ -544,9 +545,6 @@ async function createApp(overrides = {}) {
     const doc = await documents.getPublished(req.params.id);
     if (!doc) return next();
 
-    const filePath = documents.filePath(doc);
-    if (!filePath || !fs.existsSync(filePath)) return next();
-
     const mimeType = ALLOWED_DOCUMENT_MIME_TYPES.has(doc.mime_type)
       ? doc.mime_type
       : 'application/octet-stream';
@@ -570,6 +568,9 @@ async function createApp(overrides = {}) {
       if (!fileObj) return next();
       return res.send(fileObj.buffer);
     }
+
+    const filePath = documents.filePath(doc);
+    if (!filePath || !fs.existsSync(filePath)) return next();
 
     res.sendFile(filePath, (error) => {
       if (!error) return;
